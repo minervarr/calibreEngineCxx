@@ -10,7 +10,7 @@ Milestones have exit criteria, not dates.
 - AGENTS/README/ROADMAP and docs skeleton
 - Done when `cmake --build --preset release` and `ctest --preset release` pass.
 
-## M1 — EPUB → Markdown/TXT/TXTZ (current)
+## M1 — EPUB → Markdown/TXT/TXTZ (done)
 
 Core path is working. Remaining work:
 
@@ -42,7 +42,7 @@ Exit criteria:
 - Large-book conversion stays under 2 s and roughly 100 MB RSS.
 - ASan/UBSan clean; malformed ZIP/XHTML inputs fail with clear errors.
 
-## M2 — Markdown quality
+## M2 — Markdown quality (next)
 
 - GFM tables for simple tables (done), footnotes, definition lists
 - Optional heading anchors and resolvable internal links

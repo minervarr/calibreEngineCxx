@@ -19,7 +19,9 @@ M1 is working:
 - TXTZ output with `index.txt`, `images/` and `metadata.opf`
 - Markdown bundles (`book.md` plus `book_images/`)
 - Image extraction with stable, sorted names
-- DRM detection for Adobe rights files and non-font EPUB encryption
+- Inline TOC from EPUB2 NCX or EPUB3 nav
+- `--debug-pipeline` raw input dump
+- DRM rejection
 - Unit tests and a consistent build with CMake + Ninja
 
 ## Build
