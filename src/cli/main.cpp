@@ -1,0 +1,358 @@
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <filesystem>
+#include <iostream>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "ce/epub.hpp"
+#include "ce/error.hpp"
+#include "ce/log.hpp"
+#include "ce/markdown.hpp"
+#include "ce/options.hpp"
+#include "ce/txtz.hpp"
+#include "ce/version.hpp"
+
+namespace {
+
+using ce::OptionRegistry;
+using ce::OptionSpec;
+using ce::OptionType;
+using ce::OptionValue;
+
+constexpr const char* USAGE =
+    "ce-convert input_file output_file [options]\n"
+    "\n"
+    "Convert an e-book. The first release supports EPUB input and TXT, TXTZ\n"
+    "and Markdown output.\n"
+    "\n"
+    "The output format is inferred from output_file's extension. Use .txtz\n"
+    "for a ZIP containing index.txt, images/ and metadata.opf. Use .md for a\n"
+    "Markdown file with a sibling <name>_images directory.\n"
+    "\n"
+    "Example:\n"
+    "  ce-convert book.epub book.txtz --txt-output-formatting=markdown \\\n"
+    "      --keep-image-references\n";
+
+std::int64_t value_as_int(const std::map<std::string, OptionValue>& values, const std::string& name,
+                          std::int64_t fallback) {
+    const auto it = values.find(name);
+    if (it == values.end()) {
+        return fallback;
+    }
+    if (const auto* value = std::get_if<std::int64_t>(&it->second)) {
+        return *value;
+    }
+    if (const auto* value = std::get_if<double>(&it->second)) {
+        return static_cast<std::int64_t>(*value);
+    }
+    if (const auto* value = std::get_if<bool>(&it->second)) {
+        return *value ? 1 : 0;
+    }
+    return fallback;
+}
+
+double value_as_double(const std::map<std::string, OptionValue>& values, const std::string& name, double fallback) {
+    const auto it = values.find(name);
+    if (it == values.end()) {
+        return fallback;
+    }
+    if (const auto* value = std::get_if<double>(&it->second)) {
+        return *value;
+    }
+    if (const auto* value = std::get_if<std::int64_t>(&it->second)) {
+        return static_cast<double>(*value);
+    }
+    return fallback;
+}
+
+std::string lower_extension(const std::filesystem::path& path) {
+    std::string extension = path.extension().string();
+    for (auto& c : extension) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return extension;
+}
+
+void add_options(OptionRegistry& registry) {
+    registry.add(OptionSpec{"help", 'h', OptionType::Bool, false, {}, "Show this help and exit.", "GENERAL"});
+    registry.add(OptionSpec{"version", '\0', OptionType::Bool, false, {}, "Show the version and exit.", "GENERAL"});
+    registry.add(OptionSpec{"verbose", 'v', OptionType::Integer, std::int64_t{0}, {},
+                            "Increase verbosity. Repeat for more detail.", "GENERAL"});
+
+    registry.add(OptionSpec{"txt-output-formatting", '\0', OptionType::Enum, std::string("plain"),
+                            {"plain", "markdown", "textile"},
+                            "Formatting used within TXT output. 'textile' is not implemented yet.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"keep-image-references", '\0', OptionType::Bool, false, {},
+                            "Write image references into Markdown output.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"keep-links", '\0', OptionType::Bool, false, {},
+                            "Keep links in Markdown output.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"use-alt-text-for-images", '\0', OptionType::Bool, false, {},
+                            "Replace images with their alt text when image references are disabled.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"newline", 'n', OptionType::Enum, std::string("system"),
+                            {"system", "unix", "old_mac", "windows"}, "Newline style for text output.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"txt-output-encoding", '\0', OptionType::String, std::string("utf-8"), {},
+                            "Character encoding for TXT output. Only UTF-8 is implemented.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"inline-toc", '\0', OptionType::Bool, false, {},
+                            "Add a table of contents at the beginning of text output.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"max-line-length", '\0', OptionType::Integer, std::int64_t{0}, {},
+                            "Maximum line length for text output. 0 disables wrapping.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"force-max-line-length", '\0', OptionType::Bool, false, {},
+                            "Force max-line-length even when no space is available.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"markdown-compat", '\0', OptionType::Enum, std::string("gfm"),
+                            std::vector<std::string>{"gfm", "calibre"},
+                            "Markdown flavour. 'gfm' produces cleaner output; 'calibre' mirrors calibre's escaping.",
+                            "MARKDOWN"});
+    registry.add(OptionSpec{"markdown-front-matter", '\0', OptionType::Bool, false, {},
+                            "Prepend YAML front matter with book metadata to Markdown output.", "MARKDOWN"});
+    registry.add(OptionSpec{"image-dir", '\0', OptionType::String, std::string(""), {},
+                            "Directory name used for image links (default: images or <name>_images for .md).",
+                            "MARKDOWN"});
+    registry.add(OptionSpec{"deterministic", '\0', OptionType::Bool, false, {},
+                            "Produce reproducible output where possible.", "GENERAL"});
+
+    registry.add(OptionSpec{"input-profile", '\0', OptionType::String, std::string("default"), {},
+                            "Input device profile. Only 'default' is implemented.", "CONVERSION"});
+    registry.add(OptionSpec{"output-profile", '\0', OptionType::String, std::string("default"), {},
+                            "Output device profile. Only 'default' is implemented.", "CONVERSION"});
+    registry.add(OptionSpec{"base-font-size", '\0', OptionType::Number, 0.0, {},
+                            "Base font size in points used while resolving relative CSS sizes.", "CONVERSION"});
+    registry.add(OptionSpec{"debug-pipeline", '\0', OptionType::String, std::string(""), {},
+                            "Dump intermediate files to this directory.", "CONVERSION"});
+
+    registry.add(OptionSpec{"title", '\0', OptionType::String, std::string(""), {},
+                            "Override the book title.", "METADATA"});
+    registry.add(OptionSpec{"authors", '\0', OptionType::String, std::string(""), {},
+                            "Override authors, comma separated.", "METADATA"});
+    registry.add(OptionSpec{"language", '\0', OptionType::String, std::string(""), {},
+                            "Override the language code.", "METADATA"});
+    registry.add(OptionSpec{"publisher", '\0', OptionType::String, std::string(""), {},
+                            "Override the publisher.", "METADATA"});
+    registry.add(OptionSpec{"pubdate", '\0', OptionType::String, std::string(""), {},
+                            "Override the publication date.", "METADATA"});
+    registry.add(OptionSpec{"series", '\0', OptionType::String, std::string(""), {},
+                            "Override the series name.", "METADATA"});
+    registry.add(OptionSpec{"series-index", '\0', OptionType::Number, 0.0, {},
+                            "Override the series index.", "METADATA"});
+}
+
+std::vector<std::string> split_csv(const std::string& text) {
+    std::vector<std::string> result;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        auto end = text.find(',', start);
+        if (end == std::string::npos) {
+            end = text.size();
+        }
+        std::string part = text.substr(start, end - start);
+        const auto first = part.find_first_not_of(" \t");
+        const auto last = part.find_last_not_of(" \t");
+        if (first != std::string::npos) {
+            result.push_back(part.substr(first, last - first + 1));
+        }
+        if (end == text.size()) {
+            break;
+        }
+        start = end + 1;
+    }
+    return result;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    OptionRegistry registry;
+    add_options(registry);
+
+    std::map<std::string, OptionValue> values;
+    std::set<std::string> explicit_names;
+    std::vector<std::string> positional;
+    try {
+        positional = registry.parse(argc, argv, values, &explicit_names);
+    } catch (const std::exception& error) {
+        std::cerr << "ERROR: " << error.what() << '\n';
+        return 1;
+    }
+
+    if (ce::value_as_bool(values, "help", false)) {
+        std::cout << registry.help(USAGE);
+        return 0;
+    }
+    if (ce::value_as_bool(values, "version", false)) {
+        std::cout << "ce-convert " << ce::CE_VERSION << '\n';
+        return 0;
+    }
+    if (positional.size() < 2) {
+        std::cout << registry.help(USAGE);
+        std::cerr << "\nERROR: You must specify the input AND output files.\n";
+        return 1;
+    }
+
+    const int verbosity = static_cast<int>(value_as_int(values, "verbose", 0));
+    ce::Log log(verbosity > 0 ? verbosity + 1 : 1);
+
+    std::string input = positional[0];
+    std::string output = positional[1];
+    if (!output.empty() && output[0] == '.' && output.rfind("..", 0) != 0 && output.find('/') == std::string::npos &&
+        output.find('\\') == std::string::npos) {
+        output = std::filesystem::path(input).stem().string() + output;
+    }
+
+    try {
+        const std::string input_ext = lower_extension(input);
+        if (input_ext != ".epub" && input_ext != ".kepub") {
+            ce::fail("Unsupported input format '" + input_ext + "' (only EPUB is implemented)");
+        }
+
+        const std::string output_ext = lower_extension(output);
+        if (output_ext != ".txt" && output_ext != ".txtz" && output_ext != ".md" && output_ext != ".markdown") {
+            ce::fail("Unsupported output format '" + output_ext + "' (use .txt, .txtz or .md)");
+        }
+
+        std::string formatting = ce::value_as_string(values, "txt-output-formatting", "plain");
+        if (formatting == "textile") {
+            ce::fail("Textile output is not implemented yet; use plain or markdown");
+        }
+        const bool output_is_markdown = output_ext == ".md" || output_ext == ".markdown";
+        if (output_is_markdown && explicit_names.find("txt-output-formatting") == explicit_names.end()) {
+            formatting = "markdown";
+        }
+        const bool markdown = formatting == "markdown";
+
+        bool keep_images = ce::value_as_bool(values, "keep-image-references", false);
+        if (output_is_markdown && explicit_names.find("keep-image-references") == explicit_names.end()) {
+            keep_images = true;
+        }
+        const bool keep_links = ce::value_as_bool(values, "keep-links", false);
+        const bool use_alt_text = ce::value_as_bool(values, "use-alt-text-for-images", false);
+        const bool gfm = ce::value_as_string(values, "markdown-compat", "gfm") != "calibre";
+        const bool front_matter = ce::value_as_bool(values, "markdown-front-matter", false);
+        const bool inline_toc = ce::value_as_bool(values, "inline-toc", false);
+        if (inline_toc) {
+            log.warn("--inline-toc is not implemented yet");
+        }
+        if (ce::value_as_bool(values, "force-max-line-length", false) || value_as_int(values, "max-line-length", 0) > 0) {
+            log.warn("--max-line-length is not implemented yet");
+        }
+        const std::string debug_pipeline = ce::value_as_string(values, "debug-pipeline", "");
+        if (!debug_pipeline.empty()) {
+            log.warn("--debug-pipeline is not implemented yet");
+        }
+        const std::string input_profile = ce::value_as_string(values, "input-profile", "default");
+        const std::string output_profile = ce::value_as_string(values, "output-profile", "default");
+        if (input_profile != "default" || output_profile != "default") {
+            log.warn("Only the default device profile is implemented; profiles are ignored");
+        }
+
+        double base_font_size = value_as_double(values, "base-font-size", 0.0);
+        if (base_font_size <= 0.0) {
+            base_font_size = 16.0;
+        }
+
+        log.progress(0.02, "Reading EPUB...");
+        ce::Book book = ce::EpubReader::read(input, log);
+
+        if (const std::string title = ce::value_as_string(values, "title", ""); !title.empty()) {
+            book.metadata.title = title;
+        }
+        if (const std::string authors = ce::value_as_string(values, "authors", ""); !authors.empty()) {
+            book.metadata.authors.clear();
+            for (const auto& author : split_csv(authors)) {
+                book.metadata.authors.push_back(ce::Author{author, {}, "aut"});
+            }
+        }
+        if (const std::string language = ce::value_as_string(values, "language", ""); !language.empty()) {
+            book.metadata.language = language;
+        }
+        if (const std::string publisher = ce::value_as_string(values, "publisher", ""); !publisher.empty()) {
+            book.metadata.publisher = publisher;
+        }
+        if (const std::string pubdate = ce::value_as_string(values, "pubdate", ""); !pubdate.empty()) {
+            book.metadata.pubdate = pubdate;
+        }
+        if (const std::string series = ce::value_as_string(values, "series", ""); !series.empty()) {
+            book.metadata.series = series;
+        }
+        const double series_index = value_as_double(values, "series-index", 0.0);
+        if (series_index > 0.0) {
+            book.metadata.series_index = series_index;
+        }
+
+        log.progress(0.15, "Converting input to text...");
+        std::string image_prefix = "images";
+        if (output_ext == ".md" || output_ext == ".markdown") {
+            const std::string image_dir = ce::value_as_string(values, "image-dir", "");
+            image_prefix = image_dir.empty() ? (std::filesystem::path(output).stem().string() + "_images") : image_dir;
+        } else if (const std::string image_dir = ce::value_as_string(values, "image-dir", ""); !image_dir.empty()) {
+            image_prefix = image_dir;
+        }
+
+        ce::MarkdownOptions options;
+        options.keep_images = keep_images;
+        options.keep_links = keep_links;
+        options.use_alt_text_for_images = use_alt_text;
+        options.gfm = gfm;
+        options.front_matter = front_matter;
+        options.inline_toc = inline_toc;
+        options.image_prefix = image_prefix;
+        options.base_font_size_px = base_font_size;
+
+        ce::RenderedText rendered;
+        if (markdown) {
+            rendered = ce::MarkdownRenderer::render(book, options, log);
+        } else {
+            rendered = ce::PlainTextRenderer::render(book, options, log);
+        }
+
+        if (markdown && front_matter) {
+            std::string front = "---\n";
+            front += "title: \"" + book.metadata.title + "\"\n";
+            if (!book.metadata.authors.empty()) {
+                front += "authors:\n";
+                for (const auto& author : book.metadata.authors) {
+                    front += "  - \"" + author.name + "\"\n";
+                }
+            }
+            if (!book.metadata.language.empty()) {
+                front += "language: \"" + book.metadata.language + "\"\n";
+            }
+            front += "---\n\n";
+            rendered.text = front + rendered.text;
+        }
+
+        log.progress(0.75, "Writing output...");
+        const auto images = ce::collect_images(book, rendered.used_images, image_prefix);
+        std::string cover_relpath;
+        for (const auto& image : images) {
+            if (image.href == book.cover_href()) {
+                cover_relpath = image.name;
+                break;
+            }
+        }
+
+        if (output_ext == ".txtz") {
+            ce::TxtzOptions txtz_options;
+            txtz_options.deterministic = ce::value_as_bool(values, "deterministic", false);
+            const std::string metadata = ce::build_metadata_opf(book, formatting, cover_relpath);
+            ce::write_txtz(output, rendered.text, images, metadata, txtz_options);
+        } else if (output_is_markdown) {
+            ce::write_markdown_bundle(output, rendered.text, images, image_prefix);
+        } else {
+            const std::string newline = ce::value_as_string(values, "newline", "system");
+            const std::string encoding = ce::value_as_string(values, "txt-output-encoding", "utf-8");
+            ce::write_text_file(output, rendered.text, encoding, newline);
+            if (markdown && keep_images && !images.empty()) {
+                log.warn("Image references were kept but not written for .txt output; use .txtz or .md");
+            }
+        }
+
+        log.progress(1.0, "Output written to " + output);
+        return 0;
+    } catch (const std::exception& error) {
+        std::cerr << "ERROR: " << error.what() << '\n';
+        return 1;
+    }
+}

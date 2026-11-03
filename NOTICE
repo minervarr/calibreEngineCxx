@@ -1,0 +1,32 @@
+# NOTICE
+
+calibreEngine is licensed under GPL-3.0-or-later.
+
+## calibre
+
+This project reimplements behaviour and, in places, algorithms and output
+conventions of calibre:
+
+- Copyright (C) 2008–2026 Kovid Goyal and calibre contributors
+- Project: https://calibre-ebook.com
+- License: GPLv3
+
+Specifically referenced while implementing M1: the conversion pipeline
+(`ebooks/conversion/plumber.py`), EPUB reader, Markdown text renderer
+(`ebooks/txt/markdownml.py`), TXTZ writer and OPF metadata handling. The C++
+implementation is new code; no Python or calibre source files are included.
+
+The user-interface stylesheet defaults used for style resolution are based on
+standard browser defaults. Calibre's `resources/templates/html.css` is
+MPL-1.1/GPL-2.0/LGPL-2.1 tri-licensed and is compatible with GPLv3.
+
+## Vendored dependencies
+
+| Dependency | Version | License | Copyright |
+| --- | --- | --- | --- |
+| miniz | 3.1.2 | MIT | Rich Geldreich and contributors |
+| pugixml | 1.16 | MIT | Arseny Kapoulkine |
+| lexbor | 3.0.1 | Apache-2.0 | Alexander Borisov and contributors |
+| Catch2 | 3.16.1 | BSL-1.0 | Catch2 contributors |
+
+Full license texts are in each submodule's directory.
