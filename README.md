@@ -90,6 +90,21 @@ Inspect the options:
 ce-convert --help
 ```
 
+## Live test folder
+
+`examples/buksNerio` is a self-contained test area:
+
+```bash
+cd examples/buksNerio
+./run.sh            # choose a book, convert, show a preview
+./run.sh book.epub  # convert one file
+./watch.sh          # convert existing books, then watch for new .epub files
+```
+
+Outputs land in `examples/buksNerio/out/` as `.txtz`, `.md` and sidecar image
+directories. The folder's EPUBs and outputs are gitignored; see
+`examples/buksNerio/README.md`.
+
 ## Performance
 
 Measured on a 3 MB, 114-spine fixed-layout teacher's book on this machine:

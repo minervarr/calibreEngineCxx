@@ -6,3 +6,6 @@ compile_commands.json
 *.so
 .DS_Store
 examples/local/
+examples/buksNerio/out/
+examples/buksNerio/*.epub
+examples/buksNerio/*.log
