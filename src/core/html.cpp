@@ -14,47 +14,47 @@ namespace ce {
 
 namespace {
 
-lxb_dom_node_t* as_node(void* node) {
-    return static_cast<lxb_dom_node_t*>(node);
+lxb_dom_node_t *as_node(void *node) {
+    return static_cast<lxb_dom_node_t *>(node);
 }
 
-std::string to_string(const lxb_char_t* data, std::size_t length) {
+std::string to_string(const lxb_char_t *data, std::size_t length) {
     if (data == nullptr || length == 0) {
         return {};
     }
-    return std::string(reinterpret_cast<const char*>(data), length);
+    return std::string(reinterpret_cast<const char *>(data), length);
 }
 
-lxb_dom_node_t* find_element(lxb_dom_node_t* node, std::string_view tag) {
+lxb_dom_node_t *find_element(lxb_dom_node_t *node, std::string_view tag) {
     if (node == nullptr) {
         return nullptr;
     }
     if (node->type == LXB_DOM_NODE_TYPE_ELEMENT) {
         std::size_t length = 0;
-        const auto* name = lxb_dom_element_local_name(lxb_dom_interface_element(node), &length);
-        if (name != nullptr && std::string_view(reinterpret_cast<const char*>(name), length) == tag) {
+        const auto *name = lxb_dom_element_local_name(lxb_dom_interface_element(node), &length);
+        if (name != nullptr && std::string_view(reinterpret_cast<const char *>(name), length) == tag) {
             return node;
         }
     }
-    for (lxb_dom_node_t* child = node->first_child; child != nullptr; child = child->next) {
-        if (auto* found = find_element(child, tag)) {
+    for (lxb_dom_node_t *child = node->first_child; child != nullptr; child = child->next) {
+        if (auto *found = find_element(child, tag)) {
             return found;
         }
     }
     return nullptr;
 }
 
-}  // namespace
+} // namespace
 
 HtmlDoc::~HtmlDoc() {
     destroy();
 }
 
-HtmlDoc::HtmlDoc(HtmlDoc&& other) noexcept : document_(other.document_) {
+HtmlDoc::HtmlDoc(HtmlDoc &&other) noexcept : document_(other.document_) {
     other.document_ = nullptr;
 }
 
-HtmlDoc& HtmlDoc::operator=(HtmlDoc&& other) noexcept {
+HtmlDoc &HtmlDoc::operator=(HtmlDoc &&other) noexcept {
     if (this != &other) {
         destroy();
         document_ = other.document_;
@@ -65,18 +65,19 @@ HtmlDoc& HtmlDoc::operator=(HtmlDoc&& other) noexcept {
 
 void HtmlDoc::destroy() {
     if (document_ != nullptr) {
-        lxb_html_document_destroy(static_cast<lxb_html_document_t*>(document_));
+        lxb_html_document_destroy(static_cast<lxb_html_document_t *>(document_));
         document_ = nullptr;
     }
 }
 
 void HtmlDoc::parse(std::string_view html) {
     destroy();
-    auto* document = lxb_html_document_create();
+    auto *document = lxb_html_document_create();
     if (document == nullptr) {
         fail("Cannot create HTML document");
     }
-    const auto status = lxb_html_document_parse(document, reinterpret_cast<const lxb_char_t*>(html.data()), html.size());
+    const auto status =
+        lxb_html_document_parse(document, reinterpret_cast<const lxb_char_t *>(html.data()), html.size());
     if (status != LXB_STATUS_OK) {
         lxb_html_document_destroy(document);
         fail("Cannot parse HTML document");
@@ -102,7 +103,7 @@ std::string HtmlDoc::Node::tag() const {
         return {};
     }
     std::size_t length = 0;
-    const auto* name = lxb_dom_element_local_name(lxb_dom_interface_element(as_node(node_)), &length);
+    const auto *name = lxb_dom_element_local_name(lxb_dom_interface_element(as_node(node_)), &length);
     return to_string(name, length);
 }
 
@@ -110,7 +111,7 @@ std::string HtmlDoc::Node::text() const {
     if (!is_text()) {
         return {};
     }
-    const auto* data = lxb_dom_interface_character_data(as_node(node_));
+    const auto *data = lxb_dom_interface_character_data(as_node(node_));
     return to_string(data->data.data, data->data.length);
 }
 
@@ -119,9 +120,9 @@ std::optional<std::string> HtmlDoc::Node::attr(std::string_view name) const {
         return std::nullopt;
     }
     std::size_t length = 0;
-    const auto* value = lxb_dom_element_get_attribute(lxb_dom_interface_element(as_node(node_)),
-                                                      reinterpret_cast<const lxb_char_t*>(name.data()), name.size(),
-                                                      &length);
+    const auto *value =
+        lxb_dom_element_get_attribute(lxb_dom_interface_element(as_node(node_)),
+                                      reinterpret_cast<const lxb_char_t *>(name.data()), name.size(), &length);
     if (value == nullptr) {
         return std::nullopt;
     }
@@ -158,7 +159,7 @@ std::string HtmlDoc::Node::text_content() const {
         return {};
     }
     std::size_t length = 0;
-    const auto* text = lxb_dom_node_text_content(as_node(node_), &length);
+    const auto *text = lxb_dom_node_text_content(as_node(node_), &length);
     return to_string(text, length);
 }
 
@@ -173,7 +174,7 @@ HtmlDoc::Node HtmlDoc::document_node() const {
     if (document_ == nullptr) {
         return {};
     }
-    return Node(lxb_dom_interface_node(static_cast<lxb_html_document_t*>(document_)));
+    return Node(lxb_dom_interface_node(static_cast<lxb_html_document_t *>(document_)));
 }
 
 HtmlDoc::Node HtmlDoc::body() const {
@@ -192,4 +193,4 @@ HtmlDoc::Node HtmlDoc::html() const {
     return root.find_first("html");
 }
 
-}  // namespace ce
+} // namespace ce

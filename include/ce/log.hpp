@@ -11,18 +11,20 @@ class Log {
   public:
     explicit Log(int verbosity = 0) : verbosity_(verbosity) {}
 
-    void error(const std::string& message) const;
-    void warn(const std::string& message) const;
-    void info(const std::string& message) const;
-    void debug(const std::string& message) const;
-    void trace(const std::string& message) const;
+    void error(const std::string &message) const;
+    void warn(const std::string &message) const;
+    void info(const std::string &message) const;
+    void debug(const std::string &message) const;
+    void trace(const std::string &message) const;
 
-    void progress(double fraction, const std::string& message) const;
+    void progress(double fraction, const std::string &message) const;
 
-    [[nodiscard]] int verbosity() const { return verbosity_; }
+    [[nodiscard]] int verbosity() const {
+        return verbosity_;
+    }
 
   private:
     int verbosity_;
 };
 
-}  // namespace ce
+} // namespace ce

@@ -2,6 +2,7 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <map>
 #include <set>
@@ -23,123 +24,194 @@ using ce::OptionSpec;
 using ce::OptionType;
 using ce::OptionValue;
 
-constexpr const char* USAGE =
-    "ce-convert input_file output_file [options]\n"
-    "\n"
-    "Convert an e-book. The first release supports EPUB input and TXT, TXTZ\n"
-    "and Markdown output.\n"
-    "\n"
-    "The output format is inferred from output_file's extension. Use .txtz\n"
-    "for a ZIP containing index.txt, images/ and metadata.opf. Use .md for a\n"
-    "Markdown file with a sibling <name>_images directory.\n"
-    "\n"
-    "Example:\n"
-    "  ce-convert book.epub book.txtz --txt-output-formatting=markdown \\\n"
-    "      --keep-image-references\n";
+constexpr const char *USAGE = "ce-convert input_file output_file [options]\n"
+                              "\n"
+                              "Convert an e-book. The first release supports EPUB input and TXT, TXTZ\n"
+                              "and Markdown output.\n"
+                              "\n"
+                              "The output format is inferred from output_file's extension. Use .txtz\n"
+                              "for a ZIP containing index.txt, images/ and metadata.opf. Use .md for a\n"
+                              "Markdown file with a sibling <name>_images directory.\n"
+                              "\n"
+                              "Example:\n"
+                              "  ce-convert book.epub book.txtz --txt-output-formatting=markdown \\\n"
+                              "      --keep-image-references\n";
 
-std::int64_t value_as_int(const std::map<std::string, OptionValue>& values, const std::string& name,
+std::int64_t value_as_int(const std::map<std::string, OptionValue> &values, const std::string &name,
                           std::int64_t fallback) {
     const auto it = values.find(name);
     if (it == values.end()) {
         return fallback;
     }
-    if (const auto* value = std::get_if<std::int64_t>(&it->second)) {
+    if (const auto *value = std::get_if<std::int64_t>(&it->second)) {
         return *value;
     }
-    if (const auto* value = std::get_if<double>(&it->second)) {
+    if (const auto *value = std::get_if<double>(&it->second)) {
         return static_cast<std::int64_t>(*value);
     }
-    if (const auto* value = std::get_if<bool>(&it->second)) {
+    if (const auto *value = std::get_if<bool>(&it->second)) {
         return *value ? 1 : 0;
     }
     return fallback;
 }
 
-double value_as_double(const std::map<std::string, OptionValue>& values, const std::string& name, double fallback) {
+double value_as_double(const std::map<std::string, OptionValue> &values, const std::string &name, double fallback) {
     const auto it = values.find(name);
     if (it == values.end()) {
         return fallback;
     }
-    if (const auto* value = std::get_if<double>(&it->second)) {
+    if (const auto *value = std::get_if<double>(&it->second)) {
         return *value;
     }
-    if (const auto* value = std::get_if<std::int64_t>(&it->second)) {
+    if (const auto *value = std::get_if<std::int64_t>(&it->second)) {
         return static_cast<double>(*value);
     }
     return fallback;
 }
 
-std::string lower_extension(const std::filesystem::path& path) {
+std::string lower_extension(const std::filesystem::path &path) {
     std::string extension = path.extension().string();
-    for (auto& c : extension) {
+    for (auto &c : extension) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     return extension;
 }
 
-void add_options(OptionRegistry& registry) {
+void add_options(OptionRegistry &registry) {
     registry.add(OptionSpec{"help", 'h', OptionType::Bool, false, {}, "Show this help and exit.", "GENERAL"});
     registry.add(OptionSpec{"version", '\0', OptionType::Bool, false, {}, "Show the version and exit.", "GENERAL"});
-    registry.add(OptionSpec{"verbose", 'v', OptionType::Integer, std::int64_t{0}, {},
-                            "Increase verbosity. Repeat for more detail.", "GENERAL"});
+    registry.add(OptionSpec{"verbose",
+                            'v',
+                            OptionType::Integer,
+                            std::int64_t{0},
+                            {},
+                            "Increase verbosity. Repeat for more detail.",
+                            "GENERAL"});
 
-    registry.add(OptionSpec{"txt-output-formatting", '\0', OptionType::Enum, std::string("plain"),
+    registry.add(OptionSpec{"txt-output-formatting",
+                            '\0',
+                            OptionType::Enum,
+                            std::string("plain"),
                             {"plain", "markdown", "textile"},
-                            "Formatting used within TXT output. 'textile' is not implemented yet.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"keep-image-references", '\0', OptionType::Bool, false, {},
-                            "Write image references into Markdown output.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"keep-links", '\0', OptionType::Bool, false, {},
-                            "Keep links in Markdown output.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"use-alt-text-for-images", '\0', OptionType::Bool, false, {},
-                            "Replace images with their alt text when image references are disabled.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"newline", 'n', OptionType::Enum, std::string("system"),
-                            {"system", "unix", "old_mac", "windows"}, "Newline style for text output.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"txt-output-encoding", '\0', OptionType::String, std::string("utf-8"), {},
-                            "Character encoding for TXT output. Only UTF-8 is implemented.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"inline-toc", '\0', OptionType::Bool, false, {},
-                            "Add a table of contents at the beginning of text output.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"max-line-length", '\0', OptionType::Integer, std::int64_t{0}, {},
-                            "Maximum line length for text output. 0 disables wrapping.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"force-max-line-length", '\0', OptionType::Bool, false, {},
-                            "Force max-line-length even when no space is available.", "TXT OUTPUT"});
-    registry.add(OptionSpec{"markdown-compat", '\0', OptionType::Enum, std::string("gfm"),
-                            std::vector<std::string>{"gfm", "calibre"},
-                            "Markdown flavour. 'gfm' produces cleaner output; 'calibre' mirrors calibre's escaping.",
+                            "Formatting used within TXT output. 'textile' is not implemented yet.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"keep-image-references",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Write image references into Markdown output.",
+                            "TXT OUTPUT"});
+    registry.add(
+        OptionSpec{"keep-links", '\0', OptionType::Bool, false, {}, "Keep links in Markdown output.", "TXT OUTPUT"});
+    registry.add(OptionSpec{"use-alt-text-for-images",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Replace images with their alt text when image references are disabled.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"newline",
+                            'n',
+                            OptionType::Enum,
+                            std::string("system"),
+                            {"system", "unix", "old_mac", "windows"},
+                            "Newline style for text output.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"txt-output-encoding",
+                            '\0',
+                            OptionType::String,
+                            std::string("utf-8"),
+                            {},
+                            "Character encoding for TXT output. Only UTF-8 is implemented.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"inline-toc",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Add a table of contents at the beginning of text output.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"max-line-length",
+                            '\0',
+                            OptionType::Integer,
+                            std::int64_t{0},
+                            {},
+                            "Maximum line length for text output. 0 disables wrapping.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"force-max-line-length",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Force max-line-length even when no space is available.",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{
+        "markdown-compat", '\0', OptionType::Enum, std::string("gfm"), std::vector<std::string>{"gfm", "calibre"},
+        "Markdown flavour. 'gfm' produces cleaner output; 'calibre' mirrors calibre's escaping.", "MARKDOWN"});
+    registry.add(OptionSpec{"markdown-front-matter",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Prepend YAML front matter with book metadata to Markdown output.",
                             "MARKDOWN"});
-    registry.add(OptionSpec{"markdown-front-matter", '\0', OptionType::Bool, false, {},
-                            "Prepend YAML front matter with book metadata to Markdown output.", "MARKDOWN"});
-    registry.add(OptionSpec{"image-dir", '\0', OptionType::String, std::string(""), {},
+    registry.add(OptionSpec{"image-dir",
+                            '\0',
+                            OptionType::String,
+                            std::string(""),
+                            {},
                             "Directory name used for image links (default: images or <name>_images for .md).",
                             "MARKDOWN"});
-    registry.add(OptionSpec{"deterministic", '\0', OptionType::Bool, false, {},
-                            "Produce reproducible output where possible.", "GENERAL"});
+    registry.add(OptionSpec{
+        "deterministic", '\0', OptionType::Bool, false, {}, "Produce reproducible output where possible.", "GENERAL"});
 
-    registry.add(OptionSpec{"input-profile", '\0', OptionType::String, std::string("default"), {},
-                            "Input device profile. Only 'default' is implemented.", "CONVERSION"});
-    registry.add(OptionSpec{"output-profile", '\0', OptionType::String, std::string("default"), {},
-                            "Output device profile. Only 'default' is implemented.", "CONVERSION"});
-    registry.add(OptionSpec{"base-font-size", '\0', OptionType::Number, 0.0, {},
-                            "Base font size in points used while resolving relative CSS sizes.", "CONVERSION"});
-    registry.add(OptionSpec{"debug-pipeline", '\0', OptionType::String, std::string(""), {},
-                            "Dump intermediate files to this directory.", "CONVERSION"});
+    registry.add(OptionSpec{"input-profile",
+                            '\0',
+                            OptionType::String,
+                            std::string("default"),
+                            {},
+                            "Input device profile. Only 'default' is implemented.",
+                            "CONVERSION"});
+    registry.add(OptionSpec{"output-profile",
+                            '\0',
+                            OptionType::String,
+                            std::string("default"),
+                            {},
+                            "Output device profile. Only 'default' is implemented.",
+                            "CONVERSION"});
+    registry.add(OptionSpec{"base-font-size",
+                            '\0',
+                            OptionType::Number,
+                            0.0,
+                            {},
+                            "Base font size in points used while resolving relative CSS sizes.",
+                            "CONVERSION"});
+    registry.add(OptionSpec{"debug-pipeline",
+                            '\0',
+                            OptionType::String,
+                            std::string(""),
+                            {},
+                            "Dump intermediate files to this directory.",
+                            "CONVERSION"});
 
-    registry.add(OptionSpec{"title", '\0', OptionType::String, std::string(""), {},
-                            "Override the book title.", "METADATA"});
-    registry.add(OptionSpec{"authors", '\0', OptionType::String, std::string(""), {},
-                            "Override authors, comma separated.", "METADATA"});
-    registry.add(OptionSpec{"language", '\0', OptionType::String, std::string(""), {},
-                            "Override the language code.", "METADATA"});
-    registry.add(OptionSpec{"publisher", '\0', OptionType::String, std::string(""), {},
-                            "Override the publisher.", "METADATA"});
-    registry.add(OptionSpec{"pubdate", '\0', OptionType::String, std::string(""), {},
-                            "Override the publication date.", "METADATA"});
-    registry.add(OptionSpec{"series", '\0', OptionType::String, std::string(""), {},
-                            "Override the series name.", "METADATA"});
-    registry.add(OptionSpec{"series-index", '\0', OptionType::Number, 0.0, {},
-                            "Override the series index.", "METADATA"});
+    registry.add(
+        OptionSpec{"title", '\0', OptionType::String, std::string(""), {}, "Override the book title.", "METADATA"});
+    registry.add(OptionSpec{
+        "authors", '\0', OptionType::String, std::string(""), {}, "Override authors, comma separated.", "METADATA"});
+    registry.add(OptionSpec{
+        "language", '\0', OptionType::String, std::string(""), {}, "Override the language code.", "METADATA"});
+    registry.add(
+        OptionSpec{"publisher", '\0', OptionType::String, std::string(""), {}, "Override the publisher.", "METADATA"});
+    registry.add(OptionSpec{
+        "pubdate", '\0', OptionType::String, std::string(""), {}, "Override the publication date.", "METADATA"});
+    registry.add(
+        OptionSpec{"series", '\0', OptionType::String, std::string(""), {}, "Override the series name.", "METADATA"});
+    registry.add(
+        OptionSpec{"series-index", '\0', OptionType::Number, 0.0, {}, "Override the series index.", "METADATA"});
 }
 
-std::vector<std::string> split_csv(const std::string& text) {
+std::vector<std::string> split_csv(const std::string &text) {
     std::vector<std::string> result;
     std::size_t start = 0;
     while (start <= text.size()) {
@@ -161,9 +233,53 @@ std::vector<std::string> split_csv(const std::string& text) {
     return result;
 }
 
-}  // namespace
+std::string yaml_quote(const std::string &text) {
+    std::string out = "\"";
+    for (const char c : text) {
+        if (c == '\\' || c == '"') {
+            out.push_back('\\');
+        }
+        out.push_back(c);
+    }
+    out.push_back('"');
+    return out;
+}
 
-int main(int argc, char** argv) {
+void write_file_bytes(const std::filesystem::path &path, const void *data, std::size_t size) {
+    if (path.has_parent_path()) {
+        std::filesystem::create_directories(path.parent_path());
+    }
+    std::ofstream stream(path, std::ios::binary);
+    if (!stream) {
+        throw ce::Error("Cannot write debug file: " + path.string());
+    }
+    stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+}
+
+void dump_debug_input(const ce::Book &book, const std::string &directory) {
+    const std::filesystem::path root(directory);
+    std::filesystem::create_directories(root / "input");
+    std::ofstream manifest(root / "input" / "manifest.txt");
+    for (const auto &item : book.manifest) {
+        if (item.href.empty()) {
+            continue;
+        }
+        const std::filesystem::path path = root / "input" / std::filesystem::path(item.href);
+        write_file_bytes(path, item.data.data(), item.data.size());
+        manifest << item.id << '\t' << item.href << '\t' << item.media_type << '\t' << item.data.size() << '\n';
+    }
+}
+
+void dump_debug_output(const std::string &directory, const std::string &text, const std::string &extension) {
+    const std::filesystem::path root(directory);
+    std::filesystem::create_directories(root);
+    const std::string name = "output" + extension;
+    write_file_bytes(root / name, text.data(), text.size());
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
     OptionRegistry registry;
     add_options(registry);
 
@@ -172,7 +288,7 @@ int main(int argc, char** argv) {
     std::vector<std::string> positional;
     try {
         positional = registry.parse(argc, argv, values, &explicit_names);
-    } catch (const std::exception& error) {
+    } catch (const std::exception &error) {
         std::cerr << "ERROR: " << error.what() << '\n';
         return 1;
     }
@@ -231,16 +347,11 @@ int main(int argc, char** argv) {
         const bool gfm = ce::value_as_string(values, "markdown-compat", "gfm") != "calibre";
         const bool front_matter = ce::value_as_bool(values, "markdown-front-matter", false);
         const bool inline_toc = ce::value_as_bool(values, "inline-toc", false);
-        if (inline_toc) {
-            log.warn("--inline-toc is not implemented yet");
-        }
-        if (ce::value_as_bool(values, "force-max-line-length", false) || value_as_int(values, "max-line-length", 0) > 0) {
+        if (ce::value_as_bool(values, "force-max-line-length", false) ||
+            value_as_int(values, "max-line-length", 0) > 0) {
             log.warn("--max-line-length is not implemented yet");
         }
         const std::string debug_pipeline = ce::value_as_string(values, "debug-pipeline", "");
-        if (!debug_pipeline.empty()) {
-            log.warn("--debug-pipeline is not implemented yet");
-        }
         const std::string input_profile = ce::value_as_string(values, "input-profile", "default");
         const std::string output_profile = ce::value_as_string(values, "output-profile", "default");
         if (input_profile != "default" || output_profile != "default") {
@@ -254,13 +365,16 @@ int main(int argc, char** argv) {
 
         log.progress(0.02, "Reading EPUB...");
         ce::Book book = ce::EpubReader::read(input, log);
+        if (!debug_pipeline.empty()) {
+            dump_debug_input(book, debug_pipeline);
+        }
 
         if (const std::string title = ce::value_as_string(values, "title", ""); !title.empty()) {
             book.metadata.title = title;
         }
         if (const std::string authors = ce::value_as_string(values, "authors", ""); !authors.empty()) {
             book.metadata.authors.clear();
-            for (const auto& author : split_csv(authors)) {
+            for (const auto &author : split_csv(authors)) {
                 book.metadata.authors.push_back(ce::Author{author, {}, "aut"});
             }
         }
@@ -309,40 +423,57 @@ int main(int argc, char** argv) {
 
         if (markdown && front_matter) {
             std::string front = "---\n";
-            front += "title: \"" + book.metadata.title + "\"\n";
+            front += "title: " + yaml_quote(book.metadata.title) + "\n";
             if (!book.metadata.authors.empty()) {
                 front += "authors:\n";
-                for (const auto& author : book.metadata.authors) {
-                    front += "  - \"" + author.name + "\"\n";
+                for (const auto &author : book.metadata.authors) {
+                    front += "  - " + yaml_quote(author.name) + "\n";
                 }
             }
             if (!book.metadata.language.empty()) {
-                front += "language: \"" + book.metadata.language + "\"\n";
+                front += "language: " + yaml_quote(book.metadata.language) + "\n";
+            }
+            if (!book.metadata.publisher.empty()) {
+                front += "publisher: " + yaml_quote(book.metadata.publisher) + "\n";
+            }
+            if (!book.metadata.pubdate.empty()) {
+                front += "date: " + yaml_quote(book.metadata.pubdate) + "\n";
+            }
+            if (!book.metadata.series.empty()) {
+                front += "series: " + yaml_quote(book.metadata.series) + "\n";
             }
             front += "---\n\n";
             rendered.text = front + rendered.text;
+        }
+        if (!debug_pipeline.empty()) {
+            dump_debug_output(debug_pipeline, rendered.text, markdown ? ".md" : ".txt");
         }
 
         log.progress(0.75, "Writing output...");
         const auto images = ce::collect_images(book, rendered.used_images, image_prefix);
         std::string cover_relpath;
-        for (const auto& image : images) {
+        for (const auto &image : images) {
             if (image.href == book.cover_href()) {
                 cover_relpath = image.name;
                 break;
             }
         }
 
+        const std::string newline = ce::value_as_string(values, "newline", "system");
+        const std::string encoding = ce::value_as_string(values, "txt-output-encoding", "utf-8");
         if (output_ext == ".txtz") {
             ce::TxtzOptions txtz_options;
             txtz_options.deterministic = ce::value_as_bool(values, "deterministic", false);
+            txtz_options.newline = newline;
+            txtz_options.encoding = encoding;
             const std::string metadata = ce::build_metadata_opf(book, formatting, cover_relpath);
             ce::write_txtz(output, rendered.text, images, metadata, txtz_options);
         } else if (output_is_markdown) {
-            ce::write_markdown_bundle(output, rendered.text, images, image_prefix);
+            if (encoding != "utf-8" && encoding != "UTF-8") {
+                ce::fail("Unsupported output encoding: " + encoding + " (only UTF-8 is implemented)");
+            }
+            ce::write_markdown_bundle(output, rendered.text, images, image_prefix, newline);
         } else {
-            const std::string newline = ce::value_as_string(values, "newline", "system");
-            const std::string encoding = ce::value_as_string(values, "txt-output-encoding", "utf-8");
             ce::write_text_file(output, rendered.text, encoding, newline);
             if (markdown && keep_images && !images.empty()) {
                 log.warn("Image references were kept but not written for .txt output; use .txtz or .md");
@@ -351,7 +482,7 @@ int main(int argc, char** argv) {
 
         log.progress(1.0, "Output written to " + output);
         return 0;
-    } catch (const std::exception& error) {
+    } catch (const std::exception &error) {
         std::cerr << "ERROR: " << error.what() << '\n';
         return 1;
     }

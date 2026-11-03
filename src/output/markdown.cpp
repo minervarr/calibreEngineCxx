@@ -26,14 +26,6 @@ namespace {
 struct ImageMap {
     std::unordered_map<std::string, std::string> names;
     std::set<std::string> used;
-
-    [[nodiscard]] std::string link(const std::string& href, const std::string& prefix) const {
-        const auto it = names.find(href);
-        if (it == names.end()) {
-            return {};
-        }
-        return prefix + "/" + it->second;
-    }
 };
 
 struct ListState {
@@ -49,18 +41,18 @@ std::string zero_pad(std::size_t value) {
     return text;
 }
 
-ImageMap build_image_map(const Book& book) {
+ImageMap build_image_map(const Book &book) {
     ImageMap map;
-    std::vector<const ManifestItem*> images;
-    for (const auto& item : book.manifest) {
+    std::vector<const ManifestItem *> images;
+    for (const auto &item : book.manifest) {
         if (is_image_media_type(item.media_type)) {
             images.push_back(&item);
         }
     }
     std::sort(images.begin(), images.end(),
-              [](const ManifestItem* a, const ManifestItem* b) { return a->href < b->href; });
+              [](const ManifestItem *a, const ManifestItem *b) { return a->href < b->href; });
     std::size_t index = 0;
-    for (const auto* item : images) {
+    for (const auto *item : images) {
         std::string extension = std::filesystem::path(item->href).extension().string();
         if (extension.empty()) {
             extension = ".bin";
@@ -74,7 +66,7 @@ ImageMap build_image_map(const Book& book) {
     return map;
 }
 
-std::string collapse_ws(const std::string& text) {
+std::string collapse_ws(const std::string &text) {
     std::string out;
     bool space = false;
     for (const unsigned char c : text) {
@@ -91,12 +83,12 @@ std::string collapse_ws(const std::string& text) {
     return out;
 }
 
-bool starts_with(const std::string& text, const char* prefix) {
+bool starts_with(const std::string &text, const char *prefix) {
     return text.rfind(prefix, 0) == 0;
 }
 
 std::string lower_ascii(std::string text) {
-    for (auto& c : text) {
+    for (auto &c : text) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     return text;
@@ -104,26 +96,26 @@ std::string lower_ascii(std::string text) {
 
 bool markdown_escape_calibre(char c) {
     switch (c) {
-        case '\\':
-        case '`':
-        case '*':
-        case '_':
-        case '{':
-        case '}':
-        case '[':
-        case ']':
-        case '(':
-        case ')':
-        case '#':
-        case '+':
-        case '!':
-            return true;
-        default:
-            return false;
+    case '\\':
+    case '`':
+    case '*':
+    case '_':
+    case '{':
+    case '}':
+    case '[':
+    case ']':
+    case '(':
+    case ')':
+    case '#':
+    case '+':
+    case '!':
+        return true;
+    default:
+        return false;
     }
 }
 
-std::string escape_markdown(const std::string& text, bool line_start, bool calibre) {
+std::string escape_markdown(const std::string &text, bool line_start, bool calibre) {
     std::string out;
     out.reserve(text.size() + 8);
     bool at_line_start = line_start;
@@ -161,7 +153,7 @@ std::string escape_markdown(const std::string& text, bool line_start, bool calib
     return out;
 }
 
-std::string escape_alt(const std::string& text) {
+std::string escape_alt(const std::string &text) {
     std::string out;
     for (const char c : text) {
         if (c == '[' || c == ']') {
@@ -172,7 +164,7 @@ std::string escape_alt(const std::string& text) {
     return out;
 }
 
-std::string format_url(const std::string& url) {
+std::string format_url(const std::string &url) {
     std::string out;
     bool needs_angle = false;
     for (const char c : url) {
@@ -195,7 +187,7 @@ std::string format_url(const std::string& url) {
     return out;
 }
 
-std::string code_fence(const std::string& text, std::size_t minimum = 3) {
+std::string code_fence(const std::string &text, std::size_t minimum = 3) {
     std::size_t longest = 0;
     std::size_t current = 0;
     for (const char c : text) {
@@ -209,7 +201,7 @@ std::string code_fence(const std::string& text, std::size_t minimum = 3) {
     return std::string(std::max(minimum, longest + 1), '`');
 }
 
-std::string language_from_class(const std::string& class_name) {
+std::string language_from_class(const std::string &class_name) {
     std::size_t start = 0;
     while (start < class_name.size()) {
         auto end = class_name.find(' ', start);
@@ -228,7 +220,7 @@ std::string language_from_class(const std::string& class_name) {
     return {};
 }
 
-bool media_allows_text(const std::string& media) {
+bool media_allows_text(const std::string &media) {
     const auto lower = lower_ascii(media);
     if (lower.find("amzn-mobi") != std::string::npos) {
         return false;
@@ -240,7 +232,7 @@ bool media_allows_text(const std::string& media) {
     return true;
 }
 
-void collect_elements(const HtmlDoc::Node& node, std::string_view tag, std::vector<HtmlDoc::Node>& out) {
+void collect_elements(const HtmlDoc::Node &node, std::string_view tag, std::vector<HtmlDoc::Node> &out) {
     if (!node.valid()) {
         return;
     }
@@ -252,7 +244,7 @@ void collect_elements(const HtmlDoc::Node& node, std::string_view tag, std::vect
     }
 }
 
-void collect_text(const HtmlDoc::Node& node, std::string& out) {
+void collect_text(const HtmlDoc::Node &node, std::string &out) {
     if (!node.valid()) {
         return;
     }
@@ -265,23 +257,13 @@ void collect_text(const HtmlDoc::Node& node, std::string& out) {
     }
 }
 
-std::vector<HtmlDoc::Node> direct_children(const HtmlDoc::Node& node, std::string_view tag) {
-    std::vector<HtmlDoc::Node> result;
-    for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
-        if (child.is_element() && child.tag() == tag) {
-            result.push_back(child);
-        }
-    }
-    return result;
-}
-
 class Writer {
   public:
-    Writer(const Book& book, const MarkdownOptions& options, const Log& log, ImageMap& images,
-           const StyleResolver& resolver, bool plain)
+    Writer(const Book &book, const MarkdownOptions &options, const Log &log, ImageMap &images,
+           const StyleResolver &resolver, bool plain)
         : book_(book), options_(options), log_(log), images_(images), resolver_(resolver), plain_(plain) {}
 
-    void render_document(const HtmlDoc& document, const std::string& doc_href) {
+    void render_document(const HtmlDoc &document, const std::string &doc_href) {
         doc_href_ = doc_href;
         auto body = document.body();
         if (!body.valid()) {
@@ -303,11 +285,11 @@ class Writer {
     }
 
   private:
-    const Book& book_;
-    const MarkdownOptions& options_;
-    const Log& log_;
-    ImageMap& images_;
-    const StyleResolver& resolver_;
+    const Book &book_;
+    const MarkdownOptions &options_;
+    const Log &log_;
+    ImageMap &images_;
+    const StyleResolver &resolver_;
     bool plain_ = false;
 
     std::string out_;
@@ -365,9 +347,8 @@ class Writer {
         while (!result.empty() && (result.back() == ' ' || result.back() == '\t')) {
             result.pop_back();
         }
-        while (result.size() >= 2 && result[result.size() - 1] == '\n' &&
-               result[result.size() - 2] == '\n' && result.size() > 2 &&
-               result[result.size() - 3] == '\n') {
+        while (result.size() >= 2 && result[result.size() - 1] == '\n' && result[result.size() - 2] == '\n' &&
+               result.size() > 2 && result[result.size() - 3] == '\n') {
             result.pop_back();
         }
         if (!result.empty() && result.back() != '\n') {
@@ -417,7 +398,7 @@ class Writer {
         }
     }
 
-    void sync_emphasis(const ComputedStyle& style) {
+    void sync_emphasis(const ComputedStyle &style) {
         if (plain_ || suppress_emphasis_) {
             close_emphasis();
             return;
@@ -442,7 +423,7 @@ class Writer {
         }
     }
 
-    std::string clean_text(const std::string& text) const {
+    std::string clean_text(const std::string &text) const {
         std::string result;
         result.reserve(text.size());
         bool space = false;
@@ -473,7 +454,7 @@ class Writer {
         return result;
     }
 
-    void write_text(std::string text, const ComputedStyle& style) {
+    void write_text(std::string text, const ComputedStyle &style) {
         text = clean_text(text);
         if (text.empty()) {
             return;
@@ -497,13 +478,13 @@ class Writer {
         line_start_ = false;
     }
 
-    void render_children(const HtmlDoc::Node& node, const ComputedStyle& style) {
+    void render_children(const HtmlDoc::Node &node, const ComputedStyle &style) {
         for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
             render_node(child, style);
         }
     }
 
-    void render_block(const HtmlDoc::Node& node, const ComputedStyle& style) {
+    void render_block(const HtmlDoc::Node &node, const ComputedStyle &style) {
         ensure_blank_line();
         add_margin_blank_lines(style.margin_top, style);
         render_children(node, style);
@@ -512,16 +493,16 @@ class Writer {
         add_margin_blank_lines(style.margin_bottom, style);
     }
 
-    [[nodiscard]] int margin_blank_lines(const Length& length, const ComputedStyle& style) const {
+    [[nodiscard]] int margin_blank_lines(const Length &length, const ComputedStyle &style) const {
         if (style.font_size_px <= 0.0) {
             return 0;
         }
         const double px = length.to_px(style.font_size_px, options_.base_font_size_px);
-        const int ems = static_cast<int>(std::lround(px / style.font_size_px) - 1.0);
+        const int ems = static_cast<int>(std::lround(px / style.font_size_px)) - 1;
         return std::clamp(ems, 0, 4);
     }
 
-    void add_margin_blank_lines(const Length& length, const ComputedStyle& style) {
+    void add_margin_blank_lines(const Length &length, const ComputedStyle &style) {
         const int count = margin_blank_lines(length, style);
         for (int i = 0; i < count; ++i) {
             out_ += "\n\n";
@@ -531,7 +512,7 @@ class Writer {
         }
     }
 
-    void render_heading(const HtmlDoc::Node& node, const ComputedStyle& style) {
+    void render_heading(const HtmlDoc::Node &node, const ComputedStyle &style) {
         const std::string tag = node.tag();
         const int level = tag.size() == 2 ? tag[1] - '0' : 1;
         ensure_blank_line();
@@ -551,7 +532,7 @@ class Writer {
         add_margin_blank_lines(style.margin_bottom, style);
     }
 
-    void render_blockquote(const HtmlDoc::Node& node, const ComputedStyle& style) {
+    void render_blockquote(const HtmlDoc::Node &node, const ComputedStyle &style) {
         ensure_blank_line();
         close_emphasis();
 
@@ -590,14 +571,24 @@ class Writer {
         ensure_blank_line();
     }
 
-    void render_list(const HtmlDoc::Node& node, const ComputedStyle& style, bool ordered) {
+    void render_list(const HtmlDoc::Node &node, const ComputedStyle &style, bool ordered) {
         const bool top_level = lists_.empty();
         if (top_level) {
             ensure_blank_line();
         } else {
             ensure_newline();
         }
-        lists_.push_back(ListState{ordered, 0});
+        int start = 1;
+        if (ordered) {
+            if (const auto attr = node.attr("start")) {
+                try {
+                    start = std::stoi(*attr);
+                } catch (...) {
+                    start = 1;
+                }
+            }
+        }
+        lists_.push_back(ListState{ordered, start - 1});
         for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
             if (child.is_element() && child.tag() == "li") {
                 const auto child_style = resolver_.compute(child, style);
@@ -618,7 +609,7 @@ class Writer {
         }
     }
 
-    void render_list_item(const HtmlDoc::Node& node, const ComputedStyle& style) {
+    void render_list_item(const HtmlDoc::Node &node, const ComputedStyle &style) {
         if (lists_.empty()) {
             lists_.push_back(ListState{false, 0});
         }
@@ -629,7 +620,7 @@ class Writer {
         } else {
             out_.append((depth - 1) * (plain_ ? 2 : 4), ' ');
         }
-        auto& list = lists_.back();
+        auto &list = lists_.back();
         if (list.ordered) {
             ++list.counter;
             out_ += std::to_string(list.counter);
@@ -643,7 +634,7 @@ class Writer {
         ensure_newline();
     }
 
-    void render_code(const HtmlDoc::Node& node) {
+    void render_code(const HtmlDoc::Node &node) {
         std::string text;
         collect_text(node, text);
         text = clean_text(text);
@@ -659,7 +650,7 @@ class Writer {
         line_start_ = false;
     }
 
-    void render_pre(const HtmlDoc::Node& node) {
+    void render_pre(const HtmlDoc::Node &node) {
         ensure_blank_line();
         close_emphasis();
         std::string text = node.text_content();
@@ -685,7 +676,8 @@ class Writer {
             out_ += indented;
         } else if (options_.gfm && options_.fenced_code) {
             const std::string fence = code_fence(text);
-            std::string language;            if (const auto class_attr = node.attr("class")) {
+            std::string language;
+            if (const auto class_attr = node.attr("class")) {
                 language = language_from_class(*class_attr);
             }
             out_ += "\n";
@@ -720,14 +712,11 @@ class Writer {
         line_start_ = true;
     }
 
-    void render_link(const HtmlDoc::Node& node, const ComputedStyle& style) {
+    void render_link(const HtmlDoc::Node &node, const ComputedStyle &style) {
         const auto href_attr = node.attr("href");
         bool keep = !plain_ && options_.keep_links && href_attr.has_value() && !href_attr->empty();
-        if (keep && options_.gfm) {
-            const bool fragment = href_attr->rfind('#', 0) == 0;
-            keep = fragment || is_external_url(*href_attr);
-        } else if (keep) {
-            keep = href_attr->find("://") != std::string::npos;
+        if (keep) {
+            keep = is_external_url(*href_attr);
         }
         if (!keep) {
             render_children(node, style);
@@ -748,7 +737,7 @@ class Writer {
         line_start_ = false;
     }
 
-    void render_image(const HtmlDoc::Node& node) {
+    void render_image(const HtmlDoc::Node &node) {
         const auto src = node.attr("src");
         if (!src.has_value()) {
             return;
@@ -790,7 +779,7 @@ class Writer {
         }
     }
 
-    void render_table(const HtmlDoc::Node& node) {
+    void render_table(const HtmlDoc::Node &node) {
         ensure_blank_line();
         close_emphasis();
         std::vector<HtmlDoc::Node> rows;
@@ -801,7 +790,7 @@ class Writer {
             return;
         }
         std::vector<std::vector<std::string>> cells;
-        for (const auto& row : rows) {
+        for (const auto &row : rows) {
             std::vector<std::string> row_cells;
             for (auto child = row.first_child(); child.valid(); child = child.next_sibling()) {
                 if (!child.is_element()) {
@@ -861,7 +850,7 @@ class Writer {
         ensure_blank_line();
     }
 
-    void render_node(const HtmlDoc::Node& node, const ComputedStyle& parent_style) {
+    void render_node(const HtmlDoc::Node &node, const ComputedStyle &parent_style) {
         if (!node.valid()) {
             return;
         }
@@ -882,8 +871,8 @@ class Writer {
             render_heading(node, style);
         } else if (tag == "p" || tag == "div" || tag == "section" || tag == "article" || tag == "aside" ||
                    tag == "header" || tag == "footer" || tag == "nav" || tag == "main" || tag == "address" ||
-                   tag == "center" || tag == "form" || tag == "fieldset" || tag == "legend" ||
-                   tag == "figure" || tag == "figcaption" || tag == "dl" || tag == "dt" || tag == "dd") {
+                   tag == "center" || tag == "form" || tag == "fieldset" || tag == "legend" || tag == "figure" ||
+                   tag == "figcaption" || tag == "dl" || tag == "dt" || tag == "dd") {
             render_block(node, style);
         } else if (tag == "blockquote") {
             render_blockquote(node, style);
@@ -931,12 +920,12 @@ class Writer {
     }
 };
 
-void add_document_styles(const Book& book, const HtmlDoc& document, const std::string& doc_href, StyleResolver& resolver,
-                         const Log& log) {
+void add_document_styles(const Book &book, const HtmlDoc &document, const std::string &doc_href,
+                         StyleResolver &resolver, const Log &log) {
     std::vector<HtmlDoc::Node> links;
     collect_elements(document.document_node(), "link", links);
     std::set<std::string> seen;
-    for (const auto& link : links) {
+    for (const auto &link : links) {
         const auto rel = link.attr("rel");
         const auto href = link.attr("href");
         if (!rel.has_value() || !href.has_value()) {
@@ -951,7 +940,7 @@ void add_document_styles(const Book& book, const HtmlDoc& document, const std::s
         if (!seen.insert(clean).second) {
             continue;
         }
-        const auto* item = book.manifest_by_href(clean);
+        const auto *item = book.manifest_by_href(clean);
         if (item == nullptr || !is_css_media_type(item->media_type)) {
             log.debug("Missing stylesheet: " + clean);
             continue;
@@ -961,34 +950,36 @@ void add_document_styles(const Book& book, const HtmlDoc& document, const std::s
         }
         try {
             resolver.add_stylesheet(item->text(), item->href);
-        } catch (const std::exception& error) {
+        } catch (const std::exception &error) {
             log.warn(std::string("Cannot parse stylesheet ") + item->href + ": " + error.what());
         }
     }
 
     std::vector<HtmlDoc::Node> styles;
     collect_elements(document.document_node(), "style", styles);
-    for (const auto& style_node : styles) {
+    for (const auto &style_node : styles) {
         if (const auto media = style_node.attr("media"); media.has_value() && !media_allows_text(*media)) {
             continue;
         }
         try {
             resolver.add_stylesheet(style_node.text_content(), doc_href + "#style");
-        } catch (const std::exception& error) {
+        } catch (const std::exception &error) {
             log.warn(std::string("Cannot parse inline stylesheet: ") + error.what());
         }
     }
 }
 
-RenderedText render_common(const Book& book, const MarkdownOptions& options, const Log& log, bool plain) {
+std::string build_toc(const Book &book, bool plain, bool gfm);
+
+RenderedText render_common(const Book &book, const MarkdownOptions &options, const Log &log, bool plain) {
     ImageMap images = build_image_map(book);
     RenderedText result;
     std::set<std::string> used = images.used;
-    for (const auto& spine : book.spine) {
+    for (const auto &spine : book.spine) {
         if (spine.manifest_index >= book.manifest.size()) {
             continue;
         }
-        const auto& item = book.manifest[spine.manifest_index];
+        const auto &item = book.manifest[spine.manifest_index];
         if (!is_html_media_type(item.media_type)) {
             continue;
         }
@@ -996,7 +987,7 @@ RenderedText render_common(const Book& book, const MarkdownOptions& options, con
         HtmlDoc document;
         try {
             document.parse(decode_text(item.data));
-        } catch (const std::exception& error) {
+        } catch (const std::exception &error) {
             log.warn(std::string("Cannot parse ") + item.href + ": " + error.what());
             continue;
         }
@@ -1014,36 +1005,68 @@ RenderedText render_common(const Book& book, const MarkdownOptions& options, con
         used.insert(cover);
     }
     result.used_images.assign(used.begin(), used.end());
+    if (options.inline_toc) {
+        const std::string toc = build_toc(book, plain, options.gfm);
+        if (!toc.empty()) {
+            result.text = toc + result.text;
+        }
+    }
     return result;
 }
 
-std::vector<const ManifestItem*> sorted_images(const Book& book) {
-    std::vector<const ManifestItem*> images;
-    for (const auto& item : book.manifest) {
+std::vector<const ManifestItem *> sorted_images(const Book &book) {
+    std::vector<const ManifestItem *> images;
+    for (const auto &item : book.manifest) {
         if (is_image_media_type(item.media_type)) {
             images.push_back(&item);
         }
     }
     std::sort(images.begin(), images.end(),
-              [](const ManifestItem* a, const ManifestItem* b) { return a->href < b->href; });
+              [](const ManifestItem *a, const ManifestItem *b) { return a->href < b->href; });
     return images;
 }
 
-}  // namespace
+void append_toc_entries(std::string &out, const std::vector<TocEntry> &entries, std::size_t depth, bool plain,
+                        bool gfm) {
+    for (const auto &entry : entries) {
+        out.append(depth * (plain ? 2 : 4), ' ');
+        out += plain ? "* " : "- ";
+        if (plain) {
+            out += entry.title;
+        } else {
+            out += escape_markdown(entry.title, false, !gfm);
+        }
+        out.push_back('\n');
+        append_toc_entries(out, entry.children, depth + 1, plain, gfm);
+    }
+}
 
-RenderedText MarkdownRenderer::render(const Book& book, const MarkdownOptions& options, const Log& log) {
+std::string build_toc(const Book &book, bool plain, bool gfm) {
+    if (book.toc.empty()) {
+        return {};
+    }
+    std::string out;
+    out += plain ? "Table of Contents\n\n" : "# Table of Contents\n\n";
+    append_toc_entries(out, book.toc, 0, plain, gfm);
+    out.push_back('\n');
+    return out;
+}
+
+} // namespace
+
+RenderedText MarkdownRenderer::render(const Book &book, const MarkdownOptions &options, const Log &log) {
     return render_common(book, options, log, false);
 }
 
-RenderedText PlainTextRenderer::render(const Book& book, const MarkdownOptions& options, const Log& log) {
+RenderedText PlainTextRenderer::render(const Book &book, const MarkdownOptions &options, const Log &log) {
     MarkdownOptions plain = options;
     plain.keep_images = false;
     plain.keep_links = false;
     return render_common(book, plain, log, true);
 }
 
-std::vector<OutputImage> collect_images(const Book& book, const std::vector<std::string>& used_hrefs,
-                                        const std::string& prefix) {
+std::vector<OutputImage> collect_images(const Book &book, const std::vector<std::string> &used_hrefs,
+                                        const std::string &prefix) {
     std::set<std::string> used(used_hrefs.begin(), used_hrefs.end());
     const std::string cover = book.cover_href();
     if (!cover.empty()) {
@@ -1052,7 +1075,7 @@ std::vector<OutputImage> collect_images(const Book& book, const std::vector<std:
     std::vector<OutputImage> result;
     const auto images = sorted_images(book);
     std::size_t index = 0;
-    for (const auto* item : images) {
+    for (const auto *item : images) {
         std::string extension = std::filesystem::path(item->href).extension().string();
         if (extension.empty()) {
             extension = ".bin";
@@ -1073,4 +1096,4 @@ std::vector<OutputImage> collect_images(const Book& book, const std::vector<std:
     return result;
 }
 
-}  // namespace ce
+} // namespace ce

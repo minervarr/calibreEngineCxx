@@ -3,6 +3,7 @@ add_executable(ce_tests
   unit/test_url.cpp
   unit/test_epub.cpp
   unit/test_css.cpp
+  unit/test_options.cpp
 )
 
 target_link_libraries(ce_tests PRIVATE ce_core Catch2::Catch2WithMain)

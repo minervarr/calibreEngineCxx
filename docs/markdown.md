@@ -30,9 +30,9 @@
 - `br` → two spaces plus newline (a Markdown hard break).
 - `code`, `kbd`, `samp`, `tt` → inline backticks with a fence long enough for
   the content.
-- `a` → `[text](url)`. GFM keeps external links and same-document `#fragment`
-  links; relative file links are reduced to their text because the output is
-  standalone. `--keep-links` is required.
+- `a` → `[text](url)` for external links only. Relative and same-document
+  links are reduced to their text because the output is standalone and does
+  not preserve source anchors. `--keep-links` is required.
 - `img` → `![alt](images/NNNNNN.ext "title")` when image references are
   enabled. Otherwise alt text is used only with `--use-alt-text-for-images`.
 - `del`/`s`/`strike` → `~~text~~` in GFM mode.
@@ -60,6 +60,13 @@ calibre's broader set: `\ ` `` ` `` `* _ { } [ ] ( ) # + !`.
 - Hard-break trailing spaces are preserved.
 - The output ends with exactly one blank line.
 
+## Inline TOC
+
+`--inline-toc` prepends a nested list from the EPUB2 NCX or EPUB3 navigation
+document. Entries are titles only (no links), because source anchors are not
+preserved in the standalone Markdown. If the book has no NCX/nav, no TOC is
+inserted.
+
 ## Front matter
 
 `--markdown-front-matter` prepends YAML:
@@ -73,8 +80,7 @@ language: "en"
 ---
 ```
 
-The current implementation does not YAML-escape embedded quotes yet; treat it
-as a convenience for clean metadata.
+The front matter values are quoted and backslash/quote-escaped.
 
 ## Output layout
 

@@ -11,20 +11,24 @@ class HtmlDoc {
   public:
     HtmlDoc() = default;
     ~HtmlDoc();
-    HtmlDoc(const HtmlDoc&) = delete;
-    HtmlDoc& operator=(const HtmlDoc&) = delete;
-    HtmlDoc(HtmlDoc&& other) noexcept;
-    HtmlDoc& operator=(HtmlDoc&& other) noexcept;
+    HtmlDoc(const HtmlDoc &) = delete;
+    HtmlDoc &operator=(const HtmlDoc &) = delete;
+    HtmlDoc(HtmlDoc &&other) noexcept;
+    HtmlDoc &operator=(HtmlDoc &&other) noexcept;
 
     void parse(std::string_view html);
-    [[nodiscard]] bool valid() const { return document_ != nullptr; }
+    [[nodiscard]] bool valid() const {
+        return document_ != nullptr;
+    }
 
     class Node {
       public:
         Node() = default;
-        explicit Node(void* node) : node_(node) {}
+        explicit Node(void *node) : node_(node) {}
 
-        [[nodiscard]] bool valid() const { return node_ != nullptr; }
+        [[nodiscard]] bool valid() const {
+            return node_ != nullptr;
+        }
         [[nodiscard]] bool is_element() const;
         [[nodiscard]] bool is_text() const;
         [[nodiscard]] std::string tag() const;
@@ -36,10 +40,12 @@ class HtmlDoc {
         [[nodiscard]] Node parent() const;
         [[nodiscard]] std::string text_content() const;
         [[nodiscard]] Node find_first(std::string_view tag_name) const;
-        [[nodiscard]] void* raw() const { return node_; }
+        [[nodiscard]] void *raw() const {
+            return node_;
+        }
 
       private:
-        void* node_ = nullptr;
+        void *node_ = nullptr;
     };
 
     [[nodiscard]] Node document_node() const;
@@ -49,7 +55,7 @@ class HtmlDoc {
   private:
     void destroy();
 
-    void* document_ = nullptr;
+    void *document_ = nullptr;
 };
 
-}  // namespace ce
+} // namespace ce

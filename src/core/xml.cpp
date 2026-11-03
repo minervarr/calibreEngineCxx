@@ -7,11 +7,11 @@
 
 namespace ce {
 
-void XmlDoc::load(std::string_view data, const std::string& source_name) {
+void XmlDoc::load(std::string_view data, const std::string &source_name) {
     doc_.reset();
-    const auto result = doc_.load_buffer(data.data(), data.size(),
-                                         pugi::parse_default | pugi::parse_ws_pcdata | pugi::parse_comments,
-                                         pugi::encoding_auto);
+    const auto result =
+        doc_.load_buffer(data.data(), data.size(), pugi::parse_default | pugi::parse_ws_pcdata | pugi::parse_comments,
+                         pugi::encoding_auto);
     if (!result) {
         fail("Cannot parse XML '" + source_name + "': " + result.description());
     }
@@ -25,7 +25,7 @@ std::string local_name(std::string_view qualified) {
     return std::string(qualified.substr(pos + 1));
 }
 
-std::string attr_value(const pugi::xml_node& node, const char* name) {
+std::string attr_value(const pugi::xml_node &node, const char *name) {
     const auto attr = node.attribute(name);
     if (!attr) {
         return {};
@@ -33,7 +33,7 @@ std::string attr_value(const pugi::xml_node& node, const char* name) {
     return attr.value();
 }
 
-std::string text_value(const pugi::xml_node& node) {
+std::string text_value(const pugi::xml_node &node) {
     return node.child_value();
 }
 
@@ -44,8 +44,8 @@ std::string trim(std::string text) {
     return text;
 }
 
-pugi::xml_node child_local(const pugi::xml_node& parent, std::string_view name) {
-    for (const auto& child : parent.children()) {
+pugi::xml_node child_local(const pugi::xml_node &parent, std::string_view name) {
+    for (const auto &child : parent.children()) {
         if (child.type() == pugi::node_element && local_name(child.name()) == name) {
             return child;
         }
@@ -53,9 +53,9 @@ pugi::xml_node child_local(const pugi::xml_node& parent, std::string_view name) 
     return {};
 }
 
-std::vector<pugi::xml_node> children_local(const pugi::xml_node& parent, std::string_view name) {
+std::vector<pugi::xml_node> children_local(const pugi::xml_node &parent, std::string_view name) {
     std::vector<pugi::xml_node> result;
-    for (const auto& child : parent.children()) {
+    for (const auto &child : parent.children()) {
         if (child.type() == pugi::node_element && local_name(child.name()) == name) {
             result.push_back(child);
         }
@@ -63,9 +63,9 @@ std::vector<pugi::xml_node> children_local(const pugi::xml_node& parent, std::st
     return result;
 }
 
-std::vector<pugi::xml_node> descendants_local(const pugi::xml_node& parent, std::string_view name) {
+std::vector<pugi::xml_node> descendants_local(const pugi::xml_node &parent, std::string_view name) {
     std::vector<pugi::xml_node> result;
-    for (const auto& child : parent.children()) {
+    for (const auto &child : parent.children()) {
         if (child.type() != pugi::node_element) {
             continue;
         }
@@ -78,4 +78,4 @@ std::vector<pugi::xml_node> descendants_local(const pugi::xml_node& parent, std:
     return result;
 }
 
-}  // namespace ce
+} // namespace ce

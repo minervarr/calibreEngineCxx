@@ -24,9 +24,9 @@ int hex_value(char c) {
     return -1;
 }
 
-}  // namespace
+} // namespace
 
-std::string path_dirname(const std::string& path) {
+std::string path_dirname(const std::string &path) {
     const auto pos = path.find_last_of('/');
     if (pos == std::string::npos) {
         return {};
@@ -34,7 +34,7 @@ std::string path_dirname(const std::string& path) {
     return path.substr(0, pos);
 }
 
-std::string path_basename(const std::string& path) {
+std::string path_basename(const std::string &path) {
     const auto pos = path.find_last_of('/');
     if (pos == std::string::npos) {
         return path;
@@ -42,7 +42,7 @@ std::string path_basename(const std::string& path) {
     return path.substr(pos + 1);
 }
 
-std::string normalize_path(const std::string& path) {
+std::string normalize_path(const std::string &path) {
     std::vector<std::string> parts;
     std::size_t start = 0;
     while (start <= path.size()) {
@@ -66,7 +66,7 @@ std::string normalize_path(const std::string& path) {
         start = end + 1;
     }
     std::string result;
-    for (const auto& part : parts) {
+    for (const auto &part : parts) {
         if (!result.empty()) {
             result += '/';
         }
@@ -75,7 +75,7 @@ std::string normalize_path(const std::string& path) {
     return result;
 }
 
-std::string path_join(const std::string& base, const std::string& child) {
+std::string path_join(const std::string &base, const std::string &child) {
     if (child.empty()) {
         return normalize_path(base);
     }
@@ -88,7 +88,7 @@ std::string path_join(const std::string& base, const std::string& child) {
     return normalize_path(base + "/" + child);
 }
 
-std::string percent_decode(const std::string& text) {
+std::string percent_decode(const std::string &text) {
     std::string out;
     out.reserve(text.size());
     for (std::size_t i = 0; i < text.size(); ++i) {
@@ -106,8 +106,8 @@ std::string percent_decode(const std::string& text) {
     return out;
 }
 
-std::string percent_encode_path(const std::string& text) {
-    static const char* hex = "0123456789ABCDEF";
+std::string percent_encode_path(const std::string &text) {
+    static const char *hex = "0123456789ABCDEF";
     std::string out;
     for (const unsigned char c : text) {
         if (std::isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~' || c == '/') {
@@ -121,7 +121,7 @@ std::string percent_encode_path(const std::string& text) {
     return out;
 }
 
-bool is_external_url(const std::string& href) {
+bool is_external_url(const std::string &href) {
     if (href.rfind("//", 0) == 0) {
         return true;
     }
@@ -140,7 +140,7 @@ bool is_external_url(const std::string& href) {
     return true;
 }
 
-std::string strip_fragment(const std::string& href, std::string& fragment) {
+std::string strip_fragment(const std::string &href, std::string &fragment) {
     const auto pos = href.find('#');
     if (pos == std::string::npos) {
         fragment.clear();
@@ -150,7 +150,7 @@ std::string strip_fragment(const std::string& href, std::string& fragment) {
     return href.substr(0, pos);
 }
 
-std::string resolve_href(const std::string& document_path, const std::string& href) {
+std::string resolve_href(const std::string &document_path, const std::string &href) {
     if (href.empty() || is_external_url(href)) {
         return href;
     }
@@ -176,4 +176,4 @@ std::string resolve_href(const std::string& document_path, const std::string& hr
     return result;
 }
 
-}  // namespace ce
+} // namespace ce

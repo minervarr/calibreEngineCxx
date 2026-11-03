@@ -12,7 +12,7 @@ yet; the CLI warns where it matters.
 | `--txt-output-formatting=markdown` | implemented | |
 | `--txt-output-formatting=textile` | rejected | not implemented |
 | `--keep-image-references` | implemented | writes `images/NNNNNN.ext` links |
-| `--keep-links` | implemented | external and fragment links in GFM mode |
+| `--keep-links` | implemented | external links only |
 | `--use-alt-text-for-images` | implemented | when image refs are off |
 | `--newline=system\|unix\|windows\|old_mac` | implemented | text outputs |
 | `--txt-output-encoding` | UTF-8 only | other encodings rejected |
@@ -29,9 +29,9 @@ yet; the CLI warns where it matters.
 | Option | Current behavior |
 | --- | --- |
 | `--input-profile`, `--output-profile` | warning; only `default` semantics |
-| `--inline-toc` | warning; no TOC is inserted |
+| `--inline-toc` | implemented | nested list from NCX/nav |
 | `--max-line-length`, `--force-max-line-length` | warning; no wrapping |
-| `--debug-pipeline` | warning; no dump |
+| `--debug-pipeline` | partial | writes `input/` manifest files and `output.<ext>` |
 | `--deterministic` | implemented | fixed ZIP timestamps |
 
 ## Unsupported calibre options

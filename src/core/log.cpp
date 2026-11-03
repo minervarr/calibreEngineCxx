@@ -5,35 +5,35 @@
 
 namespace ce {
 
-void Log::error(const std::string& message) const {
+void Log::error(const std::string &message) const {
     std::cerr << "ERROR: " << message << '\n';
 }
 
-void Log::warn(const std::string& message) const {
+void Log::warn(const std::string &message) const {
     if (verbosity_ >= static_cast<int>(LogLevel::Warn)) {
         std::cerr << "WARNING: " << message << '\n';
     }
 }
 
-void Log::info(const std::string& message) const {
+void Log::info(const std::string &message) const {
     if (verbosity_ >= static_cast<int>(LogLevel::Info)) {
         std::cout << message << '\n';
     }
 }
 
-void Log::debug(const std::string& message) const {
+void Log::debug(const std::string &message) const {
     if (verbosity_ >= static_cast<int>(LogLevel::Debug)) {
         std::cout << "DEBUG: " << message << '\n';
     }
 }
 
-void Log::trace(const std::string& message) const {
+void Log::trace(const std::string &message) const {
     if (verbosity_ >= static_cast<int>(LogLevel::Trace)) {
         std::cout << "TRACE: " << message << '\n';
     }
 }
 
-void Log::progress(double fraction, const std::string& message) const {
+void Log::progress(double fraction, const std::string &message) const {
     if (verbosity_ < 0) {
         return;
     }
@@ -50,4 +50,4 @@ void Log::progress(double fraction, const std::string& message) const {
     std::cout << percent << "% " << message << '\n';
 }
 
-}  // namespace ce
+} // namespace ce

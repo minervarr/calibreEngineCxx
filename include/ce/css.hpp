@@ -34,26 +34,30 @@ struct ComputedStyle {
     Length margin_bottom{};
     WhiteSpace white_space = WhiteSpace::Normal;
 
-    [[nodiscard]] bool bold() const { return font_weight >= 600; }
-    [[nodiscard]] bool italic() const { return font_style == FontStyle::Italic; }
+    [[nodiscard]] bool bold() const {
+        return font_weight >= 600;
+    }
+    [[nodiscard]] bool italic() const {
+        return font_style == FontStyle::Italic;
+    }
 };
 
 class StyleResolver {
   public:
     explicit StyleResolver(double base_font_size_px = 16.0);
     ~StyleResolver();
-    StyleResolver(const StyleResolver&) = delete;
-    StyleResolver& operator=(const StyleResolver&) = delete;
+    StyleResolver(const StyleResolver &) = delete;
+    StyleResolver &operator=(const StyleResolver &) = delete;
 
-    void add_stylesheet(std::string_view css, const std::string& source_name);
-    void prepare(const HtmlDoc& document);
+    void add_stylesheet(std::string_view css, const std::string &source_name);
+    void prepare(const HtmlDoc &document);
 
     [[nodiscard]] ComputedStyle root_style() const;
-    [[nodiscard]] ComputedStyle compute(const HtmlDoc::Node& node, const ComputedStyle& parent) const;
+    [[nodiscard]] ComputedStyle compute(const HtmlDoc::Node &node, const ComputedStyle &parent) const;
 
   private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace ce
+} // namespace ce

@@ -16,11 +16,11 @@ std::string temp_epub_path() {
     return (std::filesystem::temp_directory_path() / ("ce_epub_test_" + std::to_string(stamp) + ".epub")).string();
 }
 
-void add_text(ce::ZipWriter& zip, const std::string& name, const std::string& data) {
+void add_text(ce::ZipWriter &zip, const std::string &name, const std::string &data) {
     zip.add(name, data);
 }
 
-std::string make_epub(const std::string& path) {
+std::string make_epub(const std::string &path) {
     ce::ZipWriter zip;
     zip.open(path);
     add_text(zip, "META-INF/container.xml",
@@ -37,8 +37,13 @@ std::string make_epub(const std::string& path) {
              "<manifest>"
              "<item id='ch1' href='ch1.xhtml' media-type='application/xhtml+xml'/>"
              "<item id='style' href='style.css' media-type='text/css'/>"
+             "<item id='ncx' href='toc.ncx' media-type='application/x-dtbncx+xml'/>"
              "<item id='cover' href='img/cover.jpg' media-type='image/jpeg'/>"
-             "</manifest><spine><itemref idref='ch1'/></spine></package>");
+             "</manifest><spine toc='ncx'><itemref idref='ch1'/></spine></package>");
+    add_text(zip, "OEBPS/toc.ncx",
+             "<?xml version='1.0' encoding='utf-8'?><ncx xmlns='http://www.daisy.org/z3986/2005/ncx/'>"
+             "<navMap><navPoint id='n1'><navLabel><text>Chapter One</text></navLabel>"
+             "<content src='ch1.xhtml'/></navPoint></navMap></ncx>");
     add_text(zip, "OEBPS/ch1.xhtml",
              "<?xml version='1.0' encoding='utf-8'?><html xmlns='http://www.w3.org/1999/xhtml'><head>"
              "<link rel='stylesheet' href='style.css'/></head><body><h1>Chapter One</h1>"
@@ -50,7 +55,7 @@ std::string make_epub(const std::string& path) {
     return path;
 }
 
-}  // namespace
+} // namespace
 
 TEST_CASE("reads a minimal EPUB") {
     const std::string path = temp_epub_path();
@@ -63,6 +68,9 @@ TEST_CASE("reads a minimal EPUB") {
     REQUIRE(book.metadata.authors[0].file_as == "Author, Test");
     REQUIRE(book.spine.size() == 1);
     REQUIRE(book.cover_href() == "img/cover.jpg");
+    REQUIRE(book.toc.size() == 1);
+    REQUIRE(book.toc[0].title == "Chapter One");
+    REQUIRE(book.toc[0].href == "ch1.xhtml");
     REQUIRE(book.manifest_by_href("ch1.xhtml") != nullptr);
     std::filesystem::remove(path);
 }
@@ -76,7 +84,10 @@ TEST_CASE("renders EPUB HTML as Markdown with images") {
     options.keep_images = true;
     options.keep_links = true;
     options.image_prefix = "images";
+    options.inline_toc = true;
     const auto rendered = ce::MarkdownRenderer::render(book, options, log);
+    REQUIRE(rendered.text.find("# Table of Contents") != std::string::npos);
+    REQUIRE(rendered.text.find("- Chapter One") != std::string::npos);
     REQUIRE(rendered.text.find("# Chapter One") != std::string::npos);
     REQUIRE(rendered.text.find("Hello **world**.") != std::string::npos);
     REQUIRE(rendered.text.find("- one") != std::string::npos);

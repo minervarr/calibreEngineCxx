@@ -84,8 +84,8 @@ lines.
 
 `src/output/markdown.cpp` contains both renderers. `MarkdownWriter` traverses
 one DOM at a time and appends to a single `std::string`; it never returns
-recursively concatenated strings. `PlainWriter` is the same traversal with
-markup, escaping, links and image references disabled.
+recursively concatenated strings. Plain text is the same traversal with markup,
+escaping, links and image references disabled.
 
 Emphasis is driven by computed text-node style, not only by tag names. That
 means `<span style="font-weight:bold">` works, and closing/opening markers

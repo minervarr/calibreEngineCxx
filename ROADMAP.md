@@ -28,9 +28,9 @@ Core path is working. Remaining work:
 - [x] Unit tests for EPUB, Markdown, URL normalization
 - [ ] Conformance corpus and recorded calibre outputs
 - [x] Deterministic ZIP timestamps
-- [ ] Inline TOC
+- [x] Inline TOC
 - [ ] `--max-line-length`
-- [ ] `--debug-pipeline`
+- [x] `--debug-pipeline` (raw input dump + final text)
 - [ ] Full calibre-compatible Markdown mode (current mode is best-effort)
 - [ ] Memory measurement and a repeatable benchmark script
 

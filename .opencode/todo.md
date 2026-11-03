@@ -41,6 +41,7 @@
 - [x] S1.5.2 ASan/UBSan build and conversion pass; leak check clean
 - [x] S1.5.3 MEE benchmark: ~0.2 s, 114 images
 - [x] S1.5.4 docs/architecture, formats, markdown, compatibility, testing
-- [ ] S1.5.5 Recorded calibre conformance corpus
-- [ ] S1.5.6 Inline TOC
-- [ ] S1.5.7 Byte-level calibre-compatible Markdown mode
+- [x] S1.5.5 Conformance harness script (`tools/conformance.sh`)
+- [ ] S1.5.6 Recorded calibre conformance corpus
+- [x] S1.5.7 Inline TOC from NCX/nav
+- [ ] S1.5.8 Byte-level calibre-compatible Markdown mode

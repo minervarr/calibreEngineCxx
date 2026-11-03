@@ -6,15 +6,13 @@
 
 TEST_CASE("resolves selectors, inheritance and inline styles") {
     ce::HtmlDoc document;
-    document.parse(
-        "<html><body><h1 class='title'>Title</h1><p class='bold'>Text</p>"
-        "<span style='font-weight: bold'>Inline</span></body></html>");
+    document.parse("<html><body><h1 class='title'>Title</h1><p class='bold'>Text</p>"
+                   "<span style='font-weight: bold'>Inline</span></body></html>");
 
     ce::StyleResolver resolver(16.0);
-    resolver.add_stylesheet(
-        ".title { font-size: 2em; margin-top: 2em; } .bold { font-weight: bold; } "
-        "body { font-size: 10pt; }",
-        "test.css");
+    resolver.add_stylesheet(".title { font-size: 2em; margin-top: 2em; } .bold { font-weight: bold; } "
+                            "body { font-size: 10pt; }",
+                            "test.css");
     resolver.prepare(document);
 
     const auto body_node = document.body();

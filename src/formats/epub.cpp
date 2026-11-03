@@ -4,11 +4,13 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "ce/error.hpp"
+#include "ce/html.hpp"
 #include "ce/url.hpp"
 #include "ce/xml.hpp"
 #include "ce/zip.hpp"
@@ -17,8 +19,8 @@ namespace ce {
 
 namespace {
 
-std::string attr_any(const pugi::xml_node& node, std::initializer_list<const char*> names) {
-    for (const char* name : names) {
+std::string attr_any(const pugi::xml_node &node, std::initializer_list<const char *> names) {
+    for (const char *name : names) {
         const auto value = attr_value(node, name);
         if (!value.empty()) {
             return value;
@@ -27,9 +29,9 @@ std::string attr_any(const pugi::xml_node& node, std::initializer_list<const cha
     return {};
 }
 
-std::string text_of(const pugi::xml_node& node) {
+std::string text_of(const pugi::xml_node &node) {
     std::string result;
-    for (const auto& child : node.children()) {
+    for (const auto &child : node.children()) {
         if (child.type() == pugi::node_pcdata || child.type() == pugi::node_cdata) {
             result += child.value();
         } else if (child.type() == pugi::node_element) {
@@ -39,7 +41,7 @@ std::string text_of(const pugi::xml_node& node) {
     return trim(std::move(result));
 }
 
-void append_utf8(std::string& out, std::uint32_t codepoint) {
+void append_utf8(std::string &out, std::uint32_t codepoint) {
     if (codepoint <= 0x7f) {
         out.push_back(static_cast<char>(codepoint));
     } else if (codepoint <= 0x7ff) {
@@ -57,7 +59,7 @@ void append_utf8(std::string& out, std::uint32_t codepoint) {
     }
 }
 
-std::string decode_utf16(const std::vector<std::uint8_t>& data, std::size_t offset, bool little_endian) {
+std::string decode_utf16(const std::vector<std::uint8_t> &data, std::size_t offset, bool little_endian) {
     std::string out;
     out.reserve(data.size());
     auto read_unit = [&data, little_endian](std::size_t index) -> std::uint32_t {
@@ -65,11 +67,9 @@ std::string decode_utf16(const std::vector<std::uint8_t>& data, std::size_t offs
             return 0;
         }
         if (little_endian) {
-            return static_cast<std::uint32_t>(data[index]) |
-                   (static_cast<std::uint32_t>(data[index + 1]) << 8);
+            return static_cast<std::uint32_t>(data[index]) | (static_cast<std::uint32_t>(data[index + 1]) << 8);
         }
-        return (static_cast<std::uint32_t>(data[index]) << 8) |
-               static_cast<std::uint32_t>(data[index + 1]);
+        return (static_cast<std::uint32_t>(data[index]) << 8) | static_cast<std::uint32_t>(data[index + 1]);
     };
     for (std::size_t i = offset; i + 1 < data.size(); i += 2) {
         std::uint32_t unit = read_unit(i);
@@ -85,13 +85,13 @@ std::string decode_utf16(const std::vector<std::uint8_t>& data, std::size_t offs
     return out;
 }
 
-std::string find_cover_href(const Book& book) {
+std::string find_cover_href(const Book &book) {
     if (!book.metadata.cover_id.empty()) {
-        if (const auto* item = book.manifest_by_id(book.metadata.cover_id)) {
+        if (const auto *item = book.manifest_by_id(book.metadata.cover_id)) {
             return item->href;
         }
     }
-    for (const auto& item : book.manifest) {
+    for (const auto &item : book.manifest) {
         if (item.has_property("cover-image")) {
             return item.href;
         }
@@ -99,7 +99,160 @@ std::string find_cover_href(const Book& book) {
     return {};
 }
 
-}  // namespace
+std::vector<HtmlDoc::Node> html_children(const HtmlDoc::Node &node, std::string_view tag) {
+    std::vector<HtmlDoc::Node> result;
+    for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
+        if (child.is_element() && child.tag() == tag) {
+            result.push_back(child);
+        }
+    }
+    return result;
+}
+
+std::string direct_title(const HtmlDoc::Node &node) {
+    for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
+        if (child.is_element() && (child.tag() == "a" || child.tag() == "span")) {
+            return trim(child.text_content());
+        }
+    }
+    return trim(node.text_content());
+}
+
+std::vector<TocEntry> parse_nav_list(const HtmlDoc::Node &list, const std::string &base_href) {
+    std::vector<TocEntry> result;
+    for (const auto &item : html_children(list, "li")) {
+        TocEntry entry;
+        entry.title = direct_title(item);
+        for (const auto &link : html_children(item, "a")) {
+            if (const auto href = link.attr("href")) {
+                entry.href = resolve_href(base_href, *href);
+                break;
+            }
+        }
+        for (const auto &nested : html_children(item, "ol")) {
+            entry.children = parse_nav_list(nested, base_href);
+        }
+        if (!entry.title.empty()) {
+            result.push_back(std::move(entry));
+        }
+    }
+    return result;
+}
+
+std::vector<TocEntry> parse_nav_document(const std::string &html, const std::string &base_href) {
+    HtmlDoc document;
+    document.parse(html);
+    std::vector<HtmlDoc::Node> navs;
+    std::function<void(const HtmlDoc::Node &)> find_nav = [&](const HtmlDoc::Node &node) {
+        if (!node.valid()) {
+            return;
+        }
+        if (node.is_element() && node.tag() == "nav") {
+            navs.push_back(node);
+        }
+        for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
+            find_nav(child);
+        }
+    };
+    find_nav(document.document_node());
+    HtmlDoc::Node chosen;
+    for (const auto &nav : navs) {
+        const auto type = nav.attr("epub:type");
+        if (type.has_value() && type->find("toc") != std::string::npos) {
+            chosen = nav;
+            break;
+        }
+        if (!chosen.valid()) {
+            chosen = nav;
+        }
+    }
+    if (!chosen.valid()) {
+        return {};
+    }
+    for (const auto &list : html_children(chosen, "ol")) {
+        auto entries = parse_nav_list(list, base_href);
+        if (!entries.empty()) {
+            return entries;
+        }
+    }
+    return {};
+}
+
+TocEntry parse_ncx_point(const pugi::xml_node &node, const std::string &base_href) {
+    TocEntry entry;
+    if (const auto label = child_local(node, "navLabel")) {
+        if (const auto text = child_local(label, "text")) {
+            entry.title = text_of(text);
+        }
+    }
+    if (entry.title.empty()) {
+        entry.title = attr_value(node, "id");
+    }
+    if (const auto content = child_local(node, "content")) {
+        entry.href = resolve_href(base_href, attr_value(content, "src"));
+    }
+    for (const auto &child : children_local(node, "navPoint")) {
+        entry.children.push_back(parse_ncx_point(child, base_href));
+    }
+    return entry;
+}
+
+std::vector<TocEntry> parse_ncx(const std::string &xml, const std::string &base_href) {
+    XmlDoc document;
+    document.load(xml, "toc.ncx");
+    const auto nav_map = child_local(document.root(), "navMap");
+    if (!nav_map) {
+        return {};
+    }
+    std::vector<TocEntry> result;
+    for (const auto &child : children_local(nav_map, "navPoint")) {
+        auto entry = parse_ncx_point(child, base_href);
+        if (!entry.title.empty()) {
+            result.push_back(std::move(entry));
+        }
+    }
+    return result;
+}
+
+void read_toc(Book &book, const Log &log) {
+    for (const auto &item : book.manifest) {
+        if (!item.has_property("nav") || !is_html_media_type(item.media_type) || item.data.empty()) {
+            continue;
+        }
+        try {
+            auto entries = parse_nav_document(item.text(), item.href);
+            if (!entries.empty()) {
+                book.toc = std::move(entries);
+                return;
+            }
+        } catch (const std::exception &error) {
+            log.warn(std::string("Cannot parse EPUB navigation document ") + item.href + ": " + error.what());
+        }
+    }
+
+    const ManifestItem *ncx = nullptr;
+    if (!book.toc_id_.empty()) {
+        ncx = book.manifest_by_id(book.toc_id_);
+    }
+    if (ncx == nullptr) {
+        for (const auto &item : book.manifest) {
+            if (item.media_type == "application/x-dtbncx+xml") {
+                ncx = &item;
+                break;
+            }
+        }
+    }
+    if (ncx == nullptr || ncx->data.empty()) {
+        return;
+    }
+    try {
+        book.toc = parse_ncx(ncx->text(), ncx->href);
+    } catch (const std::exception &error) {
+        log.warn(std::string("Cannot parse NCX ") + ncx->href + ": " + error.what());
+    }
+}
+
+} // namespace
 
 bool ManifestItem::has_property(std::string_view name) const {
     std::size_t start = 0;
@@ -120,8 +273,8 @@ std::string ManifestItem::text() const {
     return decode_text(data);
 }
 
-const ManifestItem* Book::manifest_by_id(std::string_view id) const {
-    for (const auto& item : manifest) {
+const ManifestItem *Book::manifest_by_id(std::string_view id) const {
+    for (const auto &item : manifest) {
         if (item.id == id) {
             return &item;
         }
@@ -129,9 +282,9 @@ const ManifestItem* Book::manifest_by_id(std::string_view id) const {
     return nullptr;
 }
 
-const ManifestItem* Book::manifest_by_href(std::string_view href) const {
+const ManifestItem *Book::manifest_by_href(std::string_view href) const {
     const std::string normalized = normalize_path(std::string(href));
-    for (const auto& item : manifest) {
+    for (const auto &item : manifest) {
         if (item.href == normalized) {
             return &item;
         }
@@ -153,9 +306,9 @@ std::string Book::cover_href() const {
     return cover_href_;
 }
 
-std::string decode_text(const std::vector<std::uint8_t>& data) {
+std::string decode_text(const std::vector<std::uint8_t> &data) {
     if (data.size() >= 3 && data[0] == 0xef && data[1] == 0xbb && data[2] == 0xbf) {
-        return std::string(reinterpret_cast<const char*>(data.data() + 3), data.size() - 3);
+        return std::string(reinterpret_cast<const char *>(data.data() + 3), data.size() - 3);
     }
     if (data.size() >= 2 && data[0] == 0xff && data[1] == 0xfe) {
         return decode_utf16(data, 2, true);
@@ -164,7 +317,7 @@ std::string decode_text(const std::vector<std::uint8_t>& data) {
         return decode_utf16(data, 2, false);
     }
     if (!data.empty()) {
-        return std::string(reinterpret_cast<const char*>(data.data()), data.size());
+        return std::string(reinterpret_cast<const char *>(data.data()), data.size());
     }
     return {};
 }
@@ -184,7 +337,7 @@ bool is_image_media_type(std::string_view media_type) {
            media_type == "image/avif" || media_type == "image/jxl";
 }
 
-Book EpubReader::read(const std::string& path, const Log& log) {
+Book EpubReader::read(const std::string &path, const Log &log) {
     Book book;
     book.source_path = path;
 
@@ -197,10 +350,14 @@ Book EpubReader::read(const std::string& path, const Log& log) {
     if (zip.has("META-INF/encryption.xml")) {
         XmlDoc encryption;
         encryption.load(decode_text(zip.read("META-INF/encryption.xml")), "META-INF/encryption.xml");
-        for (const auto& method : descendants_local(encryption.root(), "EncryptionMethod")) {
+        const auto encrypted = descendants_local(encryption.root(), "EncryptedData");
+        const auto methods = descendants_local(encryption.root(), "EncryptionMethod");
+        if (!encrypted.empty() && methods.empty()) {
+            fail("This EPUB contains encrypted content, which is not supported");
+        }
+        for (const auto &method : methods) {
             const std::string algorithm = attr_value(method, "Algorithm");
-            if (algorithm != "http://www.idpf.org/2008/embedding" &&
-                algorithm != "http://ns.adobe.com/pdf/enc#RC") {
+            if (algorithm != "http://www.idpf.org/2008/embedding" && algorithm != "http://ns.adobe.com/pdf/enc#RC") {
                 fail("This EPUB contains encrypted content, which is not supported");
             }
         }
@@ -213,7 +370,7 @@ Book EpubReader::read(const std::string& path, const Log& log) {
     container.load(decode_text(zip.read("META-INF/container.xml")), "META-INF/container.xml");
 
     std::string opf_path;
-    for (const auto& rootfile : descendants_local(container.root(), "rootfile")) {
+    for (const auto &rootfile : descendants_local(container.root(), "rootfile")) {
         opf_path = attr_value(rootfile, "full-path");
         if (!opf_path.empty()) {
             break;
@@ -240,11 +397,12 @@ Book EpubReader::read(const std::string& path, const Log& log) {
         book.metadata.language = "und";
     }
     load_manifest_data(book, path, log);
+    read_toc(book, log);
     book.cover_href_ = find_cover_href(book);
     return book;
 }
 
-void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data, const Log& log) {
+void EpubReader::read_opf(Book &book, const std::vector<std::uint8_t> &opf_data, const Log &log) {
     XmlDoc doc;
     doc.load(decode_text(opf_data), book.opf_path);
     const auto root = doc.root();
@@ -254,7 +412,7 @@ void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data,
 
     const auto metadata = child_local(root, "metadata");
     if (metadata) {
-        for (const auto& node : metadata.children()) {
+        for (const auto &node : metadata.children()) {
             if (node.type() != pugi::node_element) {
                 continue;
             }
@@ -283,7 +441,7 @@ void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data,
                 Identifier identifier;
                 identifier.value = text_of(node);
                 identifier.scheme = attr_any(node, {"scheme", "opf:scheme"});
-                for (auto& c : identifier.scheme) {
+                for (auto &c : identifier.scheme) {
                     c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
                 }
                 if (identifier.scheme.empty() && identifier.value.rfind("urn:uuid:", 0) == 0) {
@@ -347,7 +505,7 @@ void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data,
 
     const auto manifest = child_local(root, "manifest");
     if (manifest) {
-        for (const auto& node : children_local(manifest, "item")) {
+        for (const auto &node : children_local(manifest, "item")) {
             ManifestItem item;
             item.id = attr_value(node, "id");
             item.href = normalize_path(percent_decode(attr_value(node, "href")));
@@ -362,16 +520,18 @@ void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data,
         fail("OPF contains no manifest items");
     }
 
+    std::string toc_id;
     const auto spine = child_local(root, "spine");
     if (spine) {
-        for (const auto& node : children_local(spine, "itemref")) {
+        toc_id = attr_value(spine, "toc");
+        for (const auto &node : children_local(spine, "itemref")) {
             SpineItem item;
             item.idref = attr_value(node, "idref");
             item.linear = attr_value(node, "linear") != "no";
             if (item.idref.empty()) {
                 continue;
             }
-            const auto* manifest_item = book.manifest_by_id(item.idref);
+            const auto *manifest_item = book.manifest_by_id(item.idref);
             if (manifest_item == nullptr) {
                 log.warn("Spine item references missing manifest id: " + item.idref);
                 continue;
@@ -392,14 +552,16 @@ void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data,
         }
     }
 
+    book.toc_id_ = toc_id;
+
     const auto guide = child_local(root, "guide");
     if (guide) {
-        for (const auto& node : children_local(guide, "reference")) {
+        for (const auto &node : children_local(guide, "reference")) {
             if (attr_value(node, "type") == "cover") {
                 const std::string href = normalize_path(percent_decode(attr_value(node, "href")));
                 if (!href.empty()) {
-                    if (const auto* item = book.manifest_by_href(href); item != nullptr &&
-                        is_image_media_type(item->media_type)) {
+                    if (const auto *item = book.manifest_by_href(href);
+                        item != nullptr && is_image_media_type(item->media_type)) {
                         book.metadata.cover_id = item->id;
                     }
                 }
@@ -408,10 +570,10 @@ void EpubReader::read_opf(Book& book, const std::vector<std::uint8_t>& opf_data,
     }
 }
 
-void EpubReader::load_manifest_data(Book& book, const std::string& epub_path, const Log& log) {
+void EpubReader::load_manifest_data(Book &book, const std::string &epub_path, const Log &log) {
     ZipReader zip;
     zip.open(epub_path);
-    for (auto& item : book.manifest) {
+    for (auto &item : book.manifest) {
         const std::string archive_path = path_join(book.opf_dir, item.href);
         if (!zip.has(archive_path)) {
             log.warn("Manifest item missing from EPUB: " + archive_path);
@@ -421,4 +583,4 @@ void EpubReader::load_manifest_data(Book& book, const std::string& epub_path, co
     }
 }
 
-}  // namespace ce
+} // namespace ce

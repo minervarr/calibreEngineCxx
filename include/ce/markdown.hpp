@@ -24,20 +24,20 @@ struct MarkdownOptions {
 
 struct RenderedText {
     std::string text;
-    std::vector<std::string> used_images;  // manifest hrefs, sorted by href
+    std::vector<std::string> used_images; // manifest hrefs, sorted by href
 };
 
-[[nodiscard]] std::vector<OutputImage> collect_images(const Book& book, const std::vector<std::string>& used_hrefs,
-                                                      const std::string& prefix);
+[[nodiscard]] std::vector<OutputImage> collect_images(const Book &book, const std::vector<std::string> &used_hrefs,
+                                                      const std::string &prefix);
 
 class MarkdownRenderer {
   public:
-    static RenderedText render(const Book& book, const MarkdownOptions& options, const Log& log);
+    static RenderedText render(const Book &book, const MarkdownOptions &options, const Log &log);
 };
 
 class PlainTextRenderer {
   public:
-    static RenderedText render(const Book& book, const MarkdownOptions& options, const Log& log);
+    static RenderedText render(const Book &book, const MarkdownOptions &options, const Log &log);
 };
 
-}  // namespace ce
+} // namespace ce

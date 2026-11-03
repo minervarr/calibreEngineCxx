@@ -42,7 +42,7 @@ struct StyleDecl {
 
 struct MatchedDecl {
     bool important = false;
-    int origin = 1;  // 0 = UA, 1 = author, 2 = inline
+    int origin = 1; // 0 = UA, 1 = author, 2 = inline
     std::uint32_t specificity = 0;
     std::size_t order = 0;
     std::vector<StyleDecl> declarations;
@@ -55,32 +55,32 @@ struct StyleState {
     std::optional<StyleValue> margin_bottom;
 };
 
-lxb_status_t append_string(const lxb_char_t* data, std::size_t length, void* ctx) {
-    auto* out = static_cast<std::string*>(ctx);
-    out->append(reinterpret_cast<const char*>(data), length);
+lxb_status_t append_string(const lxb_char_t *data, std::size_t length, void *ctx) {
+    auto *out = static_cast<std::string *>(ctx);
+    out->append(reinterpret_cast<const char *>(data), length);
     return LXB_STATUS_OK;
 }
 
-std::string serialize_rule(const lxb_css_rule_t* rule) {
+std::string serialize_rule(const lxb_css_rule_t *rule) {
     std::string out;
     lxb_css_rule_serialize(rule, append_string, &out);
     return out;
 }
 
-std::string serialize_declaration(const lxb_css_rule_declaration_t* declaration) {
+std::string serialize_declaration(const lxb_css_rule_declaration_t *declaration) {
     std::string out;
     lxb_css_rule_declaration_serialize(declaration, append_string, &out);
     return out;
 }
 
 std::string lower_ascii(std::string text) {
-    for (auto& c : text) {
+    for (auto &c : text) {
         c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     }
     return text;
 }
 
-bool starts_with_number(const std::string& text) {
+bool starts_with_number(const std::string &text) {
     if (text.empty()) {
         return false;
     }
@@ -99,18 +99,17 @@ StyleValue parse_value_text(std::string text) {
         return StyleValue{ValueKind::Auto, {}, 0.0, LengthUnit::Px};
     }
     if (lower == "none" || lower == "normal" || lower == "bold" || lower == "bolder" || lower == "lighter" ||
-        lower == "italic" || lower == "oblique" || lower == "hidden" || lower == "collapse" ||
-        lower == "visible" || lower == "pre" || lower == "pre-wrap" || lower == "pre-line" ||
-        lower == "break-spaces" || lower == "nowrap" || lower == "block" || lower == "inline" ||
-        lower == "inline-block" || lower == "inline-table" || lower == "inline-flex" ||
-        lower == "inline-grid" || lower == "table" || lower == "table-row" || lower == "table-cell" ||
-        lower == "table-row-group" || lower == "table-header-group" || lower == "table-footer-group" ||
-        lower == "table-column" || lower == "table-column-group" || lower == "table-caption" ||
-        lower == "flex" || lower == "grid" || lower == "list-item" || lower == "flow-root" ||
-        lower == "contents" || lower == "ruby" || lower == "ruby-base" || lower == "ruby-text" ||
-        lower == "xx-small" || lower == "x-small" || lower == "small" || lower == "medium" ||
-        lower == "large" || lower == "x-large" || lower == "xx-large" || lower == "xxx-large" ||
-        lower == "larger" || lower == "smaller") {
+        lower == "italic" || lower == "oblique" || lower == "hidden" || lower == "collapse" || lower == "visible" ||
+        lower == "pre" || lower == "pre-wrap" || lower == "pre-line" || lower == "break-spaces" || lower == "nowrap" ||
+        lower == "block" || lower == "inline" || lower == "inline-block" || lower == "inline-table" ||
+        lower == "inline-flex" || lower == "inline-grid" || lower == "table" || lower == "table-row" ||
+        lower == "table-cell" || lower == "table-row-group" || lower == "table-header-group" ||
+        lower == "table-footer-group" || lower == "table-column" || lower == "table-column-group" ||
+        lower == "table-caption" || lower == "flex" || lower == "grid" || lower == "list-item" ||
+        lower == "flow-root" || lower == "contents" || lower == "ruby" || lower == "ruby-base" ||
+        lower == "ruby-text" || lower == "xx-small" || lower == "x-small" || lower == "small" || lower == "medium" ||
+        lower == "large" || lower == "x-large" || lower == "xx-large" || lower == "xxx-large" || lower == "larger" ||
+        lower == "smaller") {
         return StyleValue{ValueKind::Keyword, lower, 0.0, LengthUnit::Px};
     }
 
@@ -118,7 +117,7 @@ StyleValue parse_value_text(std::string text) {
         return StyleValue{ValueKind::Percentage, {}, std::strtod(lower.c_str(), nullptr), LengthUnit::Percent};
     }
     if (starts_with_number(lower)) {
-        char* end = nullptr;
+        char *end = nullptr;
         const double number = std::strtod(lower.c_str(), &end);
         if (end != nullptr && *end != '\0') {
             const std::string unit = lower_ascii(std::string(end));
@@ -154,7 +153,7 @@ StyleValue parse_value_text(std::string text) {
     return StyleValue{ValueKind::Keyword, lower, 0.0, LengthUnit::Px};
 }
 
-std::optional<StyleDecl> parse_declaration(const lxb_css_rule_declaration_t* declaration) {
+std::optional<StyleDecl> parse_declaration(const lxb_css_rule_declaration_t *declaration) {
     if (declaration == nullptr) {
         return std::nullopt;
     }
@@ -180,12 +179,12 @@ std::optional<StyleDecl> parse_declaration(const lxb_css_rule_declaration_t* dec
     return result;
 }
 
-std::vector<StyleDecl> parse_declaration_list(lxb_css_rule_declaration_list_t* list) {
+std::vector<StyleDecl> parse_declaration_list(lxb_css_rule_declaration_list_t *list) {
     std::vector<StyleDecl> result;
     if (list == nullptr) {
         return result;
     }
-    for (lxb_css_rule_t* rule = list->first; rule != nullptr; rule = rule->next) {
+    for (lxb_css_rule_t *rule = list->first; rule != nullptr; rule = rule->next) {
         if (rule->type != LXB_CSS_RULE_DECLARATION) {
             continue;
         }
@@ -196,12 +195,12 @@ std::vector<StyleDecl> parse_declaration_list(lxb_css_rule_declaration_list_t* l
     return result;
 }
 
-void apply_style_value(StyleState& state, const std::string& name, const StyleValue& value, bool important);
-void apply_declarations(StyleState& state, const std::vector<StyleDecl>& declarations);
+void apply_style_value(StyleState &state, const std::string &name, const StyleValue &value, bool important);
+void apply_declarations(StyleState &state, const std::vector<StyleDecl> &declarations);
 
-double length_to_px(const Length& length, double font_size_px, double root_font_size_px);
+double length_to_px(const Length &length, double font_size_px, double root_font_size_px);
 
-double length_to_px(const Length& length, double font_size_px, double root_font_size_px) {
+double length_to_px(const Length &length, double font_size_px, double root_font_size_px) {
     if (length.kind == LengthKind::Auto || length.kind == LengthKind::Percentage) {
         return 0.0;
     }
@@ -209,35 +208,35 @@ double length_to_px(const Length& length, double font_size_px, double root_font_
         return length.value * font_size_px;
     }
     switch (length.unit) {
-        case LengthUnit::Px:
-            return length.value;
-        case LengthUnit::Pt:
-            return length.value * 96.0 / 72.0;
-        case LengthUnit::Pc:
-            return length.value * 16.0;
-        case LengthUnit::In:
-            return length.value * 96.0;
-        case LengthUnit::Cm:
-            return length.value * 96.0 / 2.54;
-        case LengthUnit::Mm:
-            return length.value * 96.0 / 25.4;
-        case LengthUnit::Em:
-            return length.value * font_size_px;
-        case LengthUnit::Rem:
-            return length.value * root_font_size_px;
-        case LengthUnit::Ex:
-            return length.value * font_size_px * 0.5;
-        case LengthUnit::Ch:
-            return length.value * font_size_px * 0.5;
-        case LengthUnit::Percent:
-            return 0.0;
-        case LengthUnit::Other:
-            return 0.0;
+    case LengthUnit::Px:
+        return length.value;
+    case LengthUnit::Pt:
+        return length.value * 96.0 / 72.0;
+    case LengthUnit::Pc:
+        return length.value * 16.0;
+    case LengthUnit::In:
+        return length.value * 96.0;
+    case LengthUnit::Cm:
+        return length.value * 96.0 / 2.54;
+    case LengthUnit::Mm:
+        return length.value * 96.0 / 25.4;
+    case LengthUnit::Em:
+        return length.value * font_size_px;
+    case LengthUnit::Rem:
+        return length.value * root_font_size_px;
+    case LengthUnit::Ex:
+        return length.value * font_size_px * 0.5;
+    case LengthUnit::Ch:
+        return length.value * font_size_px * 0.5;
+    case LengthUnit::Percent:
+        return 0.0;
+    case LengthUnit::Other:
+        return 0.0;
     }
     return 0.0;
 }
 
-bool font_size_keyword(const std::string& keyword, double& factor) {
+bool font_size_keyword(const std::string &keyword, double &factor) {
     if (keyword == "xx-small") {
         factor = 0.6;
     } else if (keyword == "x-small") {
@@ -264,7 +263,7 @@ bool font_size_keyword(const std::string& keyword, double& factor) {
     return true;
 }
 
-void apply_display(ComputedStyle& style, const StyleValue& value) {
+void apply_display(ComputedStyle &style, const StyleValue &value) {
     if (value.kind != ValueKind::Keyword) {
         return;
     }
@@ -284,7 +283,7 @@ void apply_display(ComputedStyle& style, const StyleValue& value) {
     }
 }
 
-void apply_margin_value(StyleState& state, const std::string& raw_value) {
+void apply_margin_value(StyleState &state, const std::string &raw_value) {
     std::vector<std::string> parts;
     std::size_t start = 0;
     while (start < raw_value.size()) {
@@ -305,7 +304,7 @@ void apply_margin_value(StyleState& state, const std::string& raw_value) {
     }
     std::vector<StyleValue> values;
     values.reserve(parts.size());
-    for (const auto& part : parts) {
+    for (const auto &part : parts) {
         values.push_back(parse_value_text(part));
     }
     auto top = values[0];
@@ -321,8 +320,8 @@ void apply_margin_value(StyleState& state, const std::string& raw_value) {
     state.margin_bottom = bottom;
 }
 
-void apply_style_value(StyleState& state, const std::string& name, const StyleValue& value,
-                       const std::string& raw_value) {
+void apply_style_value(StyleState &state, const std::string &name, const StyleValue &value,
+                       const std::string &raw_value) {
     if (name == "display") {
         apply_display(state.style, value);
     } else if (name == "visibility") {
@@ -359,22 +358,21 @@ void apply_style_value(StyleState& state, const std::string& name, const StyleVa
         state.margin_bottom = value;
     } else if (name == "white-space") {
         if (value.kind == ValueKind::Keyword) {
-            state.style.white_space =
-                (value.keyword == "pre" || value.keyword == "pre-wrap" || value.keyword == "pre-line" ||
-                 value.keyword == "break-spaces")
-                    ? WhiteSpace::Pre
-                    : WhiteSpace::Normal;
+            state.style.white_space = (value.keyword == "pre" || value.keyword == "pre-wrap" ||
+                                       value.keyword == "pre-line" || value.keyword == "break-spaces")
+                                          ? WhiteSpace::Pre
+                                          : WhiteSpace::Normal;
         }
     }
 }
 
-void apply_declarations(StyleState& state, const std::vector<StyleDecl>& declarations) {
-    for (const auto& declaration : declarations) {
+void apply_declarations(StyleState &state, const std::vector<StyleDecl> &declarations) {
+    for (const auto &declaration : declarations) {
         apply_style_value(state, declaration.name, declaration.value, declaration.raw_value);
     }
 }
 
-void apply_ua_defaults(const std::string& tag, ComputedStyle& style, double parent_font_size) {
+void apply_ua_defaults(const std::string &tag, ComputedStyle &style, double parent_font_size) {
     style.display = Display::Inline;
     style.margin_top = Length{};
     style.margin_bottom = Length{};
@@ -382,14 +380,13 @@ void apply_ua_defaults(const std::string& tag, ComputedStyle& style, double pare
     auto block = [&style]() { style.display = Display::Block; };
     auto font_size = [&style, parent_font_size](double factor) { style.font_size_px = parent_font_size * factor; };
 
-    if (tag == "html" || tag == "body" || tag == "div" || tag == "p" || tag == "dl" || tag == "dt" ||
-        tag == "dd" || tag == "blockquote" || tag == "figure" || tag == "figcaption" || tag == "section" ||
-        tag == "article" || tag == "aside" || tag == "header" || tag == "footer" || tag == "nav" ||
-        tag == "main" || tag == "address" || tag == "center" || tag == "form" || tag == "fieldset" ||
-        tag == "legend" || tag == "ul" || tag == "ol" || tag == "li" || tag == "pre" || tag == "table" ||
-        tag == "thead" || tag == "tbody" || tag == "tfoot" || tag == "tr" || tag == "td" || tag == "th" ||
-        tag == "caption" || tag == "hr" || tag == "h1" || tag == "h2" || tag == "h3" || tag == "h4" ||
-        tag == "h5" || tag == "h6") {
+    if (tag == "html" || tag == "body" || tag == "div" || tag == "p" || tag == "dl" || tag == "dt" || tag == "dd" ||
+        tag == "blockquote" || tag == "figure" || tag == "figcaption" || tag == "section" || tag == "article" ||
+        tag == "aside" || tag == "header" || tag == "footer" || tag == "nav" || tag == "main" || tag == "address" ||
+        tag == "center" || tag == "form" || tag == "fieldset" || tag == "legend" || tag == "ul" || tag == "ol" ||
+        tag == "li" || tag == "pre" || tag == "table" || tag == "thead" || tag == "tbody" || tag == "tfoot" ||
+        tag == "tr" || tag == "td" || tag == "th" || tag == "caption" || tag == "hr" || tag == "h1" || tag == "h2" ||
+        tag == "h3" || tag == "h4" || tag == "h5" || tag == "h6") {
         block();
     }
     if (tag == "head" || tag == "script" || tag == "style" || tag == "title" || tag == "meta" || tag == "link" ||
@@ -451,7 +448,7 @@ void apply_ua_defaults(const std::string& tag, ComputedStyle& style, double pare
     }
 }
 
-bool media_allows(const std::string& prelude) {
+bool media_allows(const std::string &prelude) {
     const auto lower = lower_ascii(prelude);
     if (lower.find("amzn-mobi") != std::string::npos) {
         return false;
@@ -468,7 +465,7 @@ bool media_allows(const std::string& prelude) {
 
 class CssSheet {
   public:
-    CssSheet(const std::string& css, const std::string& source) {
+    CssSheet(const std::string &css, const std::string &source) {
         parser_ = lxb_css_parser_create();
         if (parser_ == nullptr) {
             fail("Cannot create CSS parser");
@@ -481,7 +478,7 @@ class CssSheet {
         if (sheet_ == nullptr) {
             fail("Cannot create stylesheet");
         }
-        if (lxb_css_stylesheet_parse(sheet_, parser_, reinterpret_cast<const lxb_char_t*>(css.data()), css.size()) !=
+        if (lxb_css_stylesheet_parse(sheet_, parser_, reinterpret_cast<const lxb_char_t *>(css.data()), css.size()) !=
             LXB_STATUS_OK) {
             fail("Cannot parse CSS stylesheet: " + source);
         }
@@ -497,17 +494,19 @@ class CssSheet {
         }
     }
 
-    CssSheet(const CssSheet&) = delete;
-    CssSheet& operator=(const CssSheet&) = delete;
+    CssSheet(const CssSheet &) = delete;
+    CssSheet &operator=(const CssSheet &) = delete;
 
-    [[nodiscard]] lxb_css_rule_t* root() const { return sheet_ != nullptr ? sheet_->root : nullptr; }
+    [[nodiscard]] lxb_css_rule_t *root() const {
+        return sheet_ != nullptr ? sheet_->root : nullptr;
+    }
 
   private:
-    lxb_css_parser_t* parser_ = nullptr;
-    lxb_css_stylesheet_t* sheet_ = nullptr;
+    lxb_css_parser_t *parser_ = nullptr;
+    lxb_css_stylesheet_t *sheet_ = nullptr;
 };
 
-}  // namespace
+} // namespace
 
 struct StyleResolver::Impl {
     explicit Impl(double base) : base_font_size(base) {}
@@ -525,11 +524,11 @@ struct StyleResolver::Impl {
 
     double base_font_size = 16.0;
     std::vector<std::unique_ptr<CssSheet>> sheets;
-    std::unordered_map<const lxb_dom_node_t*, std::vector<MatchedDecl>> matched;
-    std::unordered_map<const lxb_dom_node_t*, std::vector<StyleDecl>> inline_styles;
-    lxb_selectors_t* selectors = nullptr;
-    lxb_css_parser_t* inline_parser = nullptr;
-    lxb_css_memory_t* inline_memory = nullptr;
+    std::unordered_map<const lxb_dom_node_t *, std::vector<MatchedDecl>> matched;
+    std::unordered_map<const lxb_dom_node_t *, std::vector<StyleDecl>> inline_styles;
+    lxb_selectors_t *selectors = nullptr;
+    lxb_css_parser_t *inline_parser = nullptr;
+    lxb_css_memory_t *inline_memory = nullptr;
     std::size_t order = 0;
 
     void ensure_inline_parser() {
@@ -556,13 +555,13 @@ struct StyleResolver::Impl {
     }
 
     struct MatchContext {
-        Impl* impl = nullptr;
-        const std::vector<StyleDecl>* declarations = nullptr;
+        Impl *impl = nullptr;
+        const std::vector<StyleDecl> *declarations = nullptr;
         std::size_t order = 0;
     };
 
-    static lxb_status_t match_callback(lxb_dom_node_t* node, lxb_css_selector_specificity_t specificity, void* ctx) {
-        auto* context = static_cast<MatchContext*>(ctx);
+    static lxb_status_t match_callback(lxb_dom_node_t *node, lxb_css_selector_specificity_t specificity, void *ctx) {
+        auto *context = static_cast<MatchContext *>(ctx);
         if (node == nullptr || context == nullptr) {
             return LXB_STATUS_OK;
         }
@@ -574,13 +573,13 @@ struct StyleResolver::Impl {
         return LXB_STATUS_OK;
     }
 
-    void process_rule_list(lxb_css_rule_list_t* list, lxb_dom_node_t* root, int origin) {
+    void process_rule_list(lxb_css_rule_list_t *list, lxb_dom_node_t *root, int origin) {
         if (list == nullptr || root == nullptr) {
             return;
         }
-        for (lxb_css_rule_t* rule = list->first; rule != nullptr; rule = rule->next) {
+        for (lxb_css_rule_t *rule = list->first; rule != nullptr; rule = rule->next) {
             if (rule->type == LXB_CSS_RULE_STYLE) {
-                auto* style = lxb_css_rule_style(rule);
+                auto *style = lxb_css_rule_style(rule);
                 auto declarations = parse_declaration_list(style->declarations);
                 if (declarations.empty() || style->selector == nullptr) {
                     continue;
@@ -589,7 +588,7 @@ struct StyleResolver::Impl {
                 MatchContext context{this, &declarations, rule_order};
                 lxb_selectors_find(selectors, root, style->selector, match_callback, &context);
             } else if (rule->type == LXB_CSS_RULE_AT_RULE) {
-                auto* at = lxb_css_rule_at(rule);
+                auto *at = lxb_css_rule_at(rule);
                 if (at->type == LXB_CSS_AT_RULE_MEDIA) {
                     const std::string text = serialize_rule(rule);
                     const auto brace = text.find('{');
@@ -599,25 +598,25 @@ struct StyleResolver::Impl {
                     }
                 }
             } else if (rule->type == LXB_CSS_RULE_LIST) {
-                process_rule_list(reinterpret_cast<lxb_css_rule_list_t*>(rule), root, origin);
+                process_rule_list(reinterpret_cast<lxb_css_rule_list_t *>(rule), root, origin);
             }
         }
     }
 
-    void collect_inline_styles(lxb_dom_node_t* node) {
+    void collect_inline_styles(lxb_dom_node_t *node) {
         if (node == nullptr) {
             return;
         }
         if (node->type == LXB_DOM_NODE_TYPE_ELEMENT) {
             std::size_t length = 0;
-            const auto* value = lxb_dom_element_get_attribute(lxb_dom_interface_element(node),
-                                                              reinterpret_cast<const lxb_char_t*>("style"), 5, &length);
+            const auto *value = lxb_dom_element_get_attribute(
+                lxb_dom_interface_element(node), reinterpret_cast<const lxb_char_t *>("style"), 5, &length);
             if (value != nullptr && length > 0) {
                 ensure_inline_parser();
                 lxb_css_memory_clean(inline_memory);
                 lxb_css_parser_clean(inline_parser);
-                auto* list = lxb_css_declaration_list_parse(
-                    inline_parser, reinterpret_cast<const lxb_char_t*>(value), length);
+                auto *list =
+                    lxb_css_declaration_list_parse(inline_parser, reinterpret_cast<const lxb_char_t *>(value), length);
                 if (list != nullptr) {
                     auto declarations = parse_declaration_list(list);
                     if (!declarations.empty()) {
@@ -626,7 +625,7 @@ struct StyleResolver::Impl {
                 }
             }
         }
-        for (lxb_dom_node_t* child = node->first_child; child != nullptr; child = child->next) {
+        for (lxb_dom_node_t *child = node->first_child; child != nullptr; child = child->next) {
             collect_inline_styles(child);
         }
     }
@@ -636,29 +635,29 @@ StyleResolver::StyleResolver(double base_font_size_px) : impl_(std::make_unique<
 
 StyleResolver::~StyleResolver() = default;
 
-void StyleResolver::add_stylesheet(std::string_view css, const std::string& source_name) {
+void StyleResolver::add_stylesheet(std::string_view css, const std::string &source_name) {
     impl_->sheets.push_back(std::make_unique<CssSheet>(std::string(css), source_name));
 }
 
-void StyleResolver::prepare(const HtmlDoc& document) {
+void StyleResolver::prepare(const HtmlDoc &document) {
     impl_->matched.clear();
     impl_->inline_styles.clear();
     impl_->order = 0;
     impl_->ensure_selectors();
 
     const auto root = document.document_node();
-    auto* root_node = static_cast<lxb_dom_node_t*>(root.raw());
+    auto *root_node = static_cast<lxb_dom_node_t *>(root.raw());
     if (root_node == nullptr) {
         return;
     }
-    for (const auto& sheet : impl_->sheets) {
-        auto* rules = reinterpret_cast<lxb_css_rule_list_t*>(sheet->root());
+    for (const auto &sheet : impl_->sheets) {
+        auto *rules = reinterpret_cast<lxb_css_rule_list_t *>(sheet->root());
         impl_->process_rule_list(rules, root_node, 1);
     }
     impl_->collect_inline_styles(root_node);
 
-    for (auto& entry : impl_->matched) {
-        std::stable_sort(entry.second.begin(), entry.second.end(), [](const MatchedDecl& a, const MatchedDecl& b) {
+    for (auto &entry : impl_->matched) {
+        std::stable_sort(entry.second.begin(), entry.second.end(), [](const MatchedDecl &a, const MatchedDecl &b) {
             if (a.important != b.important) {
                 return !a.important;
             }
@@ -679,7 +678,7 @@ ComputedStyle StyleResolver::root_style() const {
     return style;
 }
 
-ComputedStyle StyleResolver::compute(const HtmlDoc::Node& node, const ComputedStyle& parent) const {
+ComputedStyle StyleResolver::compute(const HtmlDoc::Node &node, const ComputedStyle &parent) const {
     ComputedStyle style = parent;
     if (!node.is_element()) {
         return style;
@@ -692,11 +691,11 @@ ComputedStyle StyleResolver::compute(const HtmlDoc::Node& node, const ComputedSt
     StyleState state;
     state.style = style;
 
-    const auto* raw = static_cast<const lxb_dom_node_t*>(node.raw());
+    const auto *raw = static_cast<const lxb_dom_node_t *>(node.raw());
     if (raw != nullptr) {
         const auto it = impl_->matched.find(raw);
         if (it != impl_->matched.end()) {
-            for (const auto& matched : it->second) {
+            for (const auto &matched : it->second) {
                 apply_declarations(state, matched.declarations);
             }
         }
@@ -708,7 +707,7 @@ ComputedStyle StyleResolver::compute(const HtmlDoc::Node& node, const ComputedSt
 
     // Resolve font size before margins, since em margins depend on it.
     if (state.font_size.has_value()) {
-        const auto& value = *state.font_size;
+        const auto &value = *state.font_size;
         if (value.kind == ValueKind::Keyword) {
             double factor = 1.0;
             if (font_size_keyword(value.keyword, factor)) {
@@ -722,9 +721,8 @@ ComputedStyle StyleResolver::compute(const HtmlDoc::Node& node, const ComputedSt
             } else if (value.unit == LengthUnit::Rem) {
                 state.style.font_size_px = impl_->base_font_size * value.number;
             } else {
-                state.style.font_size_px =
-                    length_to_px(Length{LengthKind::Length, value.number, value.unit}, parent_font_size,
-                                 impl_->base_font_size);
+                state.style.font_size_px = length_to_px(Length{LengthKind::Length, value.number, value.unit},
+                                                        parent_font_size, impl_->base_font_size);
             }
         } else if (value.kind == ValueKind::Number) {
             state.style.font_size_px = parent_font_size * value.number;
@@ -733,7 +731,7 @@ ComputedStyle StyleResolver::compute(const HtmlDoc::Node& node, const ComputedSt
 
     if (state.margin_top.has_value()) {
         state.style.margin_top = Length{LengthKind::Length, 0.0, LengthUnit::Px};
-        const auto& value = *state.margin_top;
+        const auto &value = *state.margin_top;
         if (value.kind == ValueKind::Auto) {
             state.style.margin_top = Length{};
         } else if (value.kind == ValueKind::Length) {
@@ -746,7 +744,7 @@ ComputedStyle StyleResolver::compute(const HtmlDoc::Node& node, const ComputedSt
     }
     if (state.margin_bottom.has_value()) {
         state.style.margin_bottom = Length{LengthKind::Length, 0.0, LengthUnit::Px};
-        const auto& value = *state.margin_bottom;
+        const auto &value = *state.margin_bottom;
         if (value.kind == ValueKind::Auto) {
             state.style.margin_bottom = Length{};
         } else if (value.kind == ValueKind::Length) {
@@ -768,4 +766,4 @@ double Length::to_px(double font_size_px, double root_font_size_px) const {
     return length_to_px(*this, font_size_px, root_font_size_px);
 }
 
-}  // namespace ce
+} // namespace ce

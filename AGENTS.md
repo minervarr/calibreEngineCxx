@@ -86,7 +86,7 @@ same book. Benchmark large books after parser or CSS changes.
 
 ## Current limitations
 
-See `docs/compatibility.md`. Notable M1 gaps: inline TOC, `--max-line-length`,
-`--debug-pipeline`, Textile output, and full calibre byte-for-byte Markdown
-output. `--markdown-compat=calibre` is a best-effort mode, not a byte-identical
-clone yet.
+See `docs/compatibility.md`. Notable M1 gaps: `--max-line-length`, Textile
+output, and full calibre byte-for-byte Markdown output.
+`--markdown-compat=calibre` is a best-effort mode, not a byte-identical clone
+yet.
