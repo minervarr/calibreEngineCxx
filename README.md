@@ -9,7 +9,8 @@ conformance harness that invokes the installed calibre as a test oracle.
 
 ## Status
 
-M1 is working:
+M1 is working. This is the EPUB → Markdown/TXT/TXTZ vertical slice, not a
+complete calibre port; M2–M6 are not started. See `ROADMAP.md`.
 
 - EPUB 2/3 input (`.epub`, `.kepub`)
 - OPF metadata, manifest, spine, guide, cover detection
