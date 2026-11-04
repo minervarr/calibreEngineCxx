@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "ce/limits.hpp"
+
 namespace ce {
 
 class HtmlDoc {
@@ -16,13 +18,18 @@ class HtmlDoc {
     HtmlDoc(HtmlDoc &&other) noexcept;
     HtmlDoc &operator=(HtmlDoc &&other) noexcept;
 
-    void parse(std::string_view html);
+    void parse(std::string_view html, const TreeLimits &limits = {});
     [[nodiscard]] bool valid() const {
         return document_ != nullptr;
     }
 
     class Node {
       public:
+        struct Attribute {
+            std::string name;
+            std::string value;
+        };
+
         Node() = default;
         explicit Node(void *node) : node_(node) {}
 
@@ -32,9 +39,14 @@ class HtmlDoc {
         [[nodiscard]] bool is_element() const;
         [[nodiscard]] bool is_text() const;
         [[nodiscard]] std::string tag() const;
+        // Views into the live document. Valid while the HtmlDoc is alive.
+        [[nodiscard]] std::string_view tag_view() const;
         [[nodiscard]] std::string text() const;
+        [[nodiscard]] std::string_view text_view() const;
         [[nodiscard]] std::optional<std::string> attr(std::string_view name) const;
+        [[nodiscard]] std::optional<std::string_view> attr_view(std::string_view name) const;
         [[nodiscard]] bool has_attr(std::string_view name) const;
+        [[nodiscard]] std::vector<Attribute> attributes() const;
         [[nodiscard]] Node first_child() const;
         [[nodiscard]] Node next_sibling() const;
         [[nodiscard]] Node parent() const;

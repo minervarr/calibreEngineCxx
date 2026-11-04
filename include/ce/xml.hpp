@@ -6,12 +6,14 @@
 
 #include <pugixml.hpp>
 
+#include "ce/limits.hpp"
+
 namespace ce {
 
 class XmlDoc {
   public:
     XmlDoc() = default;
-    void load(std::string_view data, const std::string &source_name);
+    void load(std::string_view data, const std::string &source_name, const TreeLimits &limits = {});
     [[nodiscard]] pugi::xml_node root() const {
         return doc_.document_element();
     }
