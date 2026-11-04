@@ -15,6 +15,12 @@ TEST_CASE("resolves hrefs relative to the document") {
     REQUIRE(ce::resolve_href("xhtml/ch1.xhtml", "https://example.com/a") == "https://example.com/a");
 }
 
+TEST_CASE("resolves hrefs from paths that escape the OPF directory") {
+    REQUIRE(ce::resolve_href("../text/ch1.xhtml", "../../images/pic.png") == "images/pic.png");
+    REQUIRE(ce::resolve_href("text/ch1.xhtml", "../images/pic.png") == "images/pic.png");
+    REQUIRE(ce::resolve_href("text/ch1.xhtml", "../../images/pic.png") == "images/pic.png");
+}
+
 TEST_CASE("decodes percent escapes") {
     REQUIRE(ce::percent_decode("a%20b%2Fc") == "a b/c");
     REQUIRE(ce::percent_decode("100%") == "100%");
