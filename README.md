@@ -9,21 +9,43 @@ conformance harness that invokes the installed calibre as a test oracle.
 
 ## Status
 
-M1 is working. This is the EPUB → Markdown/TXT/TXTZ vertical slice, not a
-complete calibre port; M2–M6 are not started. See `ROADMAP.md`.
+M0–M2, M7 and M8 are done: EPUB → Markdown/TXT/TXTZ is production-quality for
+text extraction (fidelity, encoding, footnotes, tables, fixed layout,
+robustness, conformance). M3–M6 and M11–M16 are planned; `ROADMAP.md` is the
+source of truth for order, test gates and evidence. This is not a complete
+calibre port.
+
+The Markdown output is the best reader-facing representation of the book, not a
+calibre-compatible dump. Calibre parity is compatibility mode only.
+
+Features:
 
 - EPUB 2/3 input (`.epub`, `.kepub`)
 - OPF metadata, manifest, spine, guide, cover detection
-- XHTML parsing and a CSS subset for display, emphasis, font size and margins
+- XHTML parsing and a CSS subset: cascade and media queries, local imports,
+  `@supports`, custom properties and `var()`, display/visibility, fonts and
+  margins, whitespace, text transforms, list styles, strike-through,
+  super/subscript and fixed-layout positioning
 - Markdown output (GFM by default, calibre-compatible escaping mode)
+- Reader-facing block hygiene: one blank line between blocks, no spacer
+  paragraphs, multi-paragraph lists and inline formatting in tables and
+  definition terms
+- Fixed-layout reconstruction from positioned text: title pages, heading
+  levels, prose reflow, lists, text tables, multi-column indexes, contents rows
+  and page-furniture removal. Full-page images are kept in source order
+- GFM footnotes, definition lists, complex tables, figures, MathML, inline SVG
+  and ruby
 - Plain text output
 - TXTZ output with `index.txt`, `images/` and `metadata.opf`
 - Markdown bundles (`book.md` plus `book_images/`)
 - Image extraction with stable, sorted names
 - Inline TOC from EPUB2 NCX or EPUB3 nav
-- `--debug-pipeline` raw input dump
-- DRM rejection
-- Unit tests and a consistent build with CMake + Ninja
+- `--max-line-length`, `--extra-css`, `--filter-css`
+- `--debug-pipeline` raw input and computed-style dump
+- Deterministic ZIP timestamps
+- DRM rejection and ZIP hardening
+- Conformance, synthetic-corpus, CLI, Markdown-parser, determinism and fuzz
+  checks
 
 ## Build
 
@@ -39,6 +61,16 @@ ctest --preset release
 
 The binary is `build/release/ce-convert`.
 
+GCC is required (gcc/g++). An optional profile-guided build with LTO is
+available. It trains on the bundled corpus and writes
+`build/release-pgo/ce-convert`:
+
+```bash
+./tools/pgo.sh
+```
+
+The normal `release` preset is unchanged.
+
 Development build with ASan/UBSan:
 
 ```bash
@@ -46,6 +78,19 @@ cmake --preset dev
 cmake --build --preset dev
 ctest --preset dev
 ```
+
+The CMake presets are canonical. A stdlib-only Python front end provides the
+same build with a menu and toolchain checks:
+
+```bash
+./scripts/build.sh                      # Dev into build/dev/ (tests included)
+./scripts/build.sh build --release      # Release into build/release/
+./scripts/build.sh build --dry-run
+```
+
+It requires Python 3.12+ and is development tooling only; `ce-convert` has no
+Python runtime dependency. `manifest.json` is the single source of truth for
+the version; CMake generates `ce/version_generated.hpp` from it.
 
 ## Usage
 
@@ -107,12 +152,22 @@ directories. The folder's EPUBs and outputs are gitignored; see
 
 ## Performance
 
-Measured on a 3 MB, 114-spine fixed-layout teacher's book on this machine:
+Measured on a 3 MB, 118-document fixed-layout teacher's book on this machine:
 
 | Tool | Time | Notes |
 | --- | --- | --- |
 | calibre 9.14 `ebook-convert` | ~4 minutes | Markdown TXTZ, ~500 MB RSS |
-| `ce-convert` release | ~0.2 seconds | Same input, Markdown TXTZ |
+| `ce-convert` release | ~0.04–0.05 seconds | Same input, Markdown TXTZ, ~17 MB peak RSS |
+
+`tools/bench.py` records median/p95 and exact per-run peak RSS (`wait4`). The
+earlier M10 build measured ~0.13 s on the same book before the zlib-ng and
+hot-path pass; the current release binary is ~40–45 ms median on the development
+machine. These numbers are machine-specific.
+
+`tools/pgo.sh` builds an optional GCC PGO+LTO binary. After the source
+optimizations it is within run-to-run noise of the release build on the MEE
+book; it is kept for branch-heavy inputs and future work. The stable default is
+O3+LTO with `-fno-plt`.
 
 The gap is mostly calibre's per-element Python style resolution and quadratic
 string building. Do not treat the number as universal; run your own benchmark
@@ -123,22 +178,26 @@ on your corpus.
 - Input: EPUB 2/3, KEPUB (EPUB with Kobo spans)
 - Output: `.txt`, `.txtz`, `.md`/`.markdown`
 - Markdown: headings, paragraphs, emphasis, nested lists, blockquotes, inline
-  code, fenced code blocks, links, images, tables, horizontal rules
+  code, fenced code blocks, links, images, tables, definition lists, GFM
+  footnotes (including cross-document notes), figures, MathML and inline SVG
 - Metadata: title, authors, language, publisher, date, description,
   identifiers, series, subjects, cover
 - Options: see `docs/compatibility.md`
 
 ## Not implemented yet
 
-PDF/AZW3/MOBI/DOCX input or output, PDF output, recipes/news, online metadata
-fetching, font subsetting, inline TOC, deterministic ZIP timestamps,
-`--max-line-length`, `--debug-pipeline`, Textile. See `ROADMAP.md`.
+HTML/TXT/FB2/DOCX input, EPUB/AZW3/MOBI output, PDF input, inspection and
+validation tools, indexing/automation, a catalog/application layer,
+recipes/news, online metadata fetching, font subsetting, and Textile output
+(rejected explicitly). See `ROADMAP.md` for M3–M6 and M11–M16, and
+`docs/markdown-quality.md` for the EPUB → Markdown quality contract.
 
 ## Documentation
 
 - `docs/architecture.md` — pipeline and data model
 - `docs/formats.md` — input/output support and limitations
 - `docs/markdown.md` — Markdown rules and calibre differences
+- `docs/markdown-quality.md` — M2 quality contract and unsupported constructs
 - `docs/compatibility.md` — option matrix
 - `docs/testing.md` — oracle and conformance methodology
 
