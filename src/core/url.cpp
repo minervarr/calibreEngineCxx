@@ -75,6 +75,41 @@ std::string normalize_path(const std::string &path) {
     return result;
 }
 
+std::string normalize_href_path(const std::string &path) {
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    while (start <= path.size()) {
+        auto end = path.find('/', start);
+        if (end == std::string::npos) {
+            end = path.size();
+        }
+        std::string part = path.substr(start, end - start);
+        if (part.empty() || part == ".") {
+            // skip
+        } else if (part == "..") {
+            if (!parts.empty() && parts.back() != "..") {
+                parts.pop_back();
+            } else {
+                parts.push_back(std::move(part));
+            }
+        } else {
+            parts.push_back(std::move(part));
+        }
+        if (end == path.size()) {
+            break;
+        }
+        start = end + 1;
+    }
+    std::string result;
+    for (const auto &part : parts) {
+        if (!result.empty()) {
+            result += '/';
+        }
+        result += part;
+    }
+    return result;
+}
+
 std::string path_join(const std::string &base, const std::string &child) {
     if (child.empty()) {
         return normalize_path(base);

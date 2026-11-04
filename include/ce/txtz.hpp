@@ -9,9 +9,9 @@
 namespace ce {
 
 struct OutputImage {
-    std::string href; // manifest href, for callers that need to identify the cover
-    std::string name; // archive-internal name, e.g. images/000000.jpg
-    std::vector<std::uint8_t> data;
+    std::string href;                   // manifest href, for callers that need to identify the cover
+    std::string name;                   // archive-internal name, e.g. images/000000.jpg
+    const ManifestItem *item = nullptr; // non-owning; the Book must outlive the writer
 };
 
 struct TxtzOptions {

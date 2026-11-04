@@ -1,25 +1,18 @@
-# Conformance corpus
+# Conformance notes
 
-Large or copyrighted books are not committed. Record cases locally with
-`tools/conformance.sh` and keep small redistributable EPUBs here when they are
-needed for a bug.
+The committed corpus and harness are described in `tests/corpus/README.md`.
+Start there.
 
-Recommended cases:
-
-- calibre quick-start EPUB (present in the calibre source tree)
-- EPUB 2 reflowable novel
-- EPUB 3 reflowable book with nav
-- fixed-layout/page-image EPUB
-- nested lists, tables and footnotes
-- malformed XHTML that needs HTML5 recovery
-- missing manifest item and empty spine
-- Adobe DRM and non-font encrypted EPUB
-
-Run a case manually:
+Quick commands:
 
 ```bash
-tools/conformance.sh path/to/book.epub
+tools/record.sh tests/corpus/quick_start/eng.epub
+tools/conformance.sh tests/corpus/quick_start/eng.epub
+tools/conformance.sh --strict --metadata --keep tests/corpus/quick_start/eng.epub
 ```
 
-Calibre differences are expected in GFM mode. The script uses
-`--markdown-compat=calibre` and reports text and image-list differences.
+Calibre is a development oracle, not a build or runtime dependency. Large or
+copyrighted books can be used locally but must not be committed.
+
+Expected differences until M2 is complete are listed in
+`docs/testing.md` and `docs/compatibility.md`.

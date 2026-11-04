@@ -6,7 +6,8 @@ C++ standard libraries.
 
 | Path | Version | License | Why |
 | --- | --- | --- | --- |
-| `miniz` | 3.1.2 | MIT | ZIP reading/writing and DEFLATE |
+| `miniz` | 3.1.2 | MIT | ZIP reading/writing |
+| `zlib-ng` | 2.3.3 | zlib | Raw DEFLATE compression/inflate and hardware CRC-32 |
 | `pugixml` | 1.16 | MIT | OPF/NCX/XML parsing |
 | `lexbor` | 3.0.1 | Apache-2.0 | HTML5 parsing, CSS parsing, selector matching |
 | `catch2` | 3.16.1 | BSL-1.0 | Unit tests only |

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <set>
 #include <string>
@@ -92,8 +93,8 @@ void add_options(OptionRegistry &registry) {
                             '\0',
                             OptionType::Enum,
                             std::string("plain"),
-                            {"plain", "markdown", "textile"},
-                            "Formatting used within TXT output. 'textile' is not implemented yet.",
+                            {"plain", "markdown"},
+                            "Formatting used within TXT output.",
                             "TXT OUTPUT"});
     registry.add(OptionSpec{"keep-image-references",
                             '\0',
@@ -146,6 +147,48 @@ void add_options(OptionRegistry &registry) {
                             {},
                             "Force max-line-length even when no space is available.",
                             "TXT OUTPUT"});
+    registry.add(OptionSpec{"extra-css",
+                            '\0',
+                            OptionType::String,
+                            std::string(""),
+                            {},
+                            "Path to a CSS file applied after the book's own stylesheets.",
+                            "CONVERSION"});
+    registry.add(OptionSpec{"filter-css",
+                            '\0',
+                            OptionType::String,
+                            std::string(""),
+                            {},
+                            "Comma-separated CSS properties to ignore during rendering.",
+                            "CONVERSION"});
+    registry.add(OptionSpec{"smarten-punctuation",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Convert straight quotes and dashes to typographic punctuation (not implemented).",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"remove-paragraph-spacing",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Remove blank lines between paragraphs (not implemented).",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"insert-blank-line",
+                            '\0',
+                            OptionType::Bool,
+                            false,
+                            {},
+                            "Insert a blank line between paragraphs (not implemented).",
+                            "TXT OUTPUT"});
+    registry.add(OptionSpec{"search-replace",
+                            '\0',
+                            OptionType::String,
+                            std::string(""),
+                            {},
+                            "Search and replace expressions (not implemented).",
+                            "TXT OUTPUT"});
     registry.add(OptionSpec{
         "markdown-compat", '\0', OptionType::Enum, std::string("gfm"), std::vector<std::string>{"gfm", "calibre"},
         "Markdown flavour. 'gfm' produces cleaner output; 'calibre' mirrors calibre's escaping.", "MARKDOWN"});
@@ -172,6 +215,13 @@ void add_options(OptionRegistry &registry) {
                             std::string("default"),
                             {},
                             "Input device profile. Only 'default' is implemented.",
+                            "CONVERSION"});
+    registry.add(OptionSpec{"input-encoding",
+                            '\0',
+                            OptionType::String,
+                            std::string(""),
+                            {},
+                            "Override the input text encoding (for example windows-1252).",
                             "CONVERSION"});
     registry.add(OptionSpec{"output-profile",
                             '\0',
@@ -256,7 +306,23 @@ void write_file_bytes(const std::filesystem::path &path, const void *data, std::
     stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
 }
 
-void dump_debug_input(const ce::Book &book, const std::string &directory) {
+bool safe_archive_path(const std::string &path) {
+    if (path.empty()) {
+        return false;
+    }
+    const std::filesystem::path relative(path);
+    if (relative.is_absolute()) {
+        return false;
+    }
+    for (const auto &component : relative) {
+        if (component == ".." || component == ".") {
+            return false;
+        }
+    }
+    return true;
+}
+
+void dump_debug_input(const ce::Book &book, const std::string &directory, const ce::Log &log) {
     const std::filesystem::path root(directory);
     std::filesystem::create_directories(root / "input");
     std::ofstream manifest(root / "input" / "manifest.txt");
@@ -264,9 +330,23 @@ void dump_debug_input(const ce::Book &book, const std::string &directory) {
         if (item.href.empty()) {
             continue;
         }
-        const std::filesystem::path path = root / "input" / std::filesystem::path(item.href);
-        write_file_bytes(path, item.data.data(), item.data.size());
-        manifest << item.id << '\t' << item.href << '\t' << item.media_type << '\t' << item.data.size() << '\n';
+        if (!safe_archive_path(item.archive_path)) {
+            log.warn("Skipping unsafe debug path: " + item.archive_path);
+            continue;
+        }
+        const std::filesystem::path path = root / "input" / std::filesystem::path(item.archive_path);
+        std::vector<std::uint8_t> decoded;
+        const void *bytes = item.data.data();
+        std::size_t size = item.data.size();
+        std::uint64_t total_size = item.data.size();
+        if (!item.compressed_data.empty()) {
+            decoded = item.decoded_bytes();
+            bytes = decoded.data();
+            size = decoded.size();
+            total_size = item.uncompressed_size;
+        }
+        write_file_bytes(path, bytes, size);
+        manifest << item.id << '\t' << item.href << '\t' << item.media_type << '\t' << total_size << '\n';
     }
 }
 
@@ -329,9 +409,6 @@ int main(int argc, char **argv) {
         }
 
         std::string formatting = ce::value_as_string(values, "txt-output-formatting", "plain");
-        if (formatting == "textile") {
-            ce::fail("Textile output is not implemented yet; use plain or markdown");
-        }
         const bool output_is_markdown = output_ext == ".md" || output_ext == ".markdown";
         if (output_is_markdown && explicit_names.find("txt-output-formatting") == explicit_names.end()) {
             formatting = "markdown";
@@ -347,9 +424,42 @@ int main(int argc, char **argv) {
         const bool gfm = ce::value_as_string(values, "markdown-compat", "gfm") != "calibre";
         const bool front_matter = ce::value_as_bool(values, "markdown-front-matter", false);
         const bool inline_toc = ce::value_as_bool(values, "inline-toc", false);
-        if (ce::value_as_bool(values, "force-max-line-length", false) ||
-            value_as_int(values, "max-line-length", 0) > 0) {
-            log.warn("--max-line-length is not implemented yet");
+        if (ce::value_as_bool(values, "smarten-punctuation", false)) {
+            ce::fail("--smarten-punctuation is not implemented yet");
+        }
+        if (ce::value_as_bool(values, "remove-paragraph-spacing", false)) {
+            ce::fail("--remove-paragraph-spacing is not implemented yet");
+        }
+        if (ce::value_as_bool(values, "insert-blank-line", false)) {
+            ce::fail("--insert-blank-line is not implemented yet");
+        }
+        if (!ce::value_as_string(values, "search-replace", "").empty()) {
+            ce::fail("--search-replace is not implemented yet");
+        }
+        const int max_line_length = static_cast<int>(value_as_int(values, "max-line-length", 0));
+        if (max_line_length < 0) {
+            ce::fail("--max-line-length must be zero or positive");
+        }
+        const bool force_max_line_length = ce::value_as_bool(values, "force-max-line-length", false);
+        if (force_max_line_length && max_line_length == 0) {
+            log.warn("--force-max-line-length has no effect without --max-line-length");
+        }
+        std::string extra_css;
+        if (const std::string extra_css_path = ce::value_as_string(values, "extra-css", ""); !extra_css_path.empty()) {
+            std::ifstream stream(extra_css_path, std::ios::binary);
+            if (!stream) {
+                ce::fail("Cannot read --extra-css file: " + extra_css_path);
+            }
+            extra_css.assign(std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>());
+        }
+        std::vector<std::string> filter_css;
+        if (const std::string filter = ce::value_as_string(values, "filter-css", ""); !filter.empty()) {
+            for (auto property : split_csv(filter)) {
+                for (auto &c : property) {
+                    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+                }
+                filter_css.push_back(std::move(property));
+            }
         }
         const std::string debug_pipeline = ce::value_as_string(values, "debug-pipeline", "");
         const std::string input_profile = ce::value_as_string(values, "input-profile", "default");
@@ -364,9 +474,13 @@ int main(int argc, char **argv) {
         }
 
         log.progress(0.02, "Reading EPUB...");
-        ce::Book book = ce::EpubReader::read(input, log);
+        const std::string input_encoding = ce::value_as_string(values, "input-encoding", "");
+        ce::EpubReadOptions read_options;
+        read_options.load_images = output_ext != ".txt" || !debug_pipeline.empty();
+        read_options.load_auxiliary = !debug_pipeline.empty();
+        ce::Book book = ce::EpubReader::read(input, log, input_encoding, read_options);
         if (!debug_pipeline.empty()) {
-            dump_debug_input(book, debug_pipeline);
+            dump_debug_input(book, debug_pipeline, log);
         }
 
         if (const std::string title = ce::value_as_string(values, "title", ""); !title.empty()) {
@@ -411,8 +525,15 @@ int main(int argc, char **argv) {
         options.gfm = gfm;
         options.front_matter = front_matter;
         options.inline_toc = inline_toc;
+        options.max_line_length = max_line_length;
+        options.force_max_line_length = force_max_line_length;
+        options.extra_css = std::move(extra_css);
+        options.filter_css = std::move(filter_css);
         options.image_prefix = image_prefix;
         options.base_font_size_px = base_font_size;
+        if (!debug_pipeline.empty()) {
+            options.debug_styles_path = (std::filesystem::path(debug_pipeline) / "styles" / "documents.tsv").string();
+        }
 
         ce::RenderedText rendered;
         if (markdown) {
@@ -450,7 +571,10 @@ int main(int argc, char **argv) {
         }
 
         log.progress(0.75, "Writing output...");
-        const auto images = ce::collect_images(book, rendered.used_images, image_prefix);
+        std::vector<ce::OutputImage> images;
+        if (output_ext == ".txtz" || output_is_markdown) {
+            images = ce::collect_images(book, rendered.used_images, image_prefix);
+        }
         std::string cover_relpath;
         for (const auto &image : images) {
             if (image.href == book.cover_href()) {
@@ -475,7 +599,7 @@ int main(int argc, char **argv) {
             ce::write_markdown_bundle(output, rendered.text, images, image_prefix, newline);
         } else {
             ce::write_text_file(output, rendered.text, encoding, newline);
-            if (markdown && keep_images && !images.empty()) {
+            if (markdown && keep_images && !rendered.used_images.empty()) {
                 log.warn("Image references were kept but not written for .txt output; use .txtz or .md");
             }
         }

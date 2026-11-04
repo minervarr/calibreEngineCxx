@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -82,24 +83,28 @@ void write_bytes(const std::string &path, const std::vector<std::uint8_t> &data)
     write_bytes(path, data.data(), data.size());
 }
 
-const std::string &primary_identifier(const Book &book, std::string &scheme) {
+const Identifier *primary_identifier(const Book &book) {
+    if (!book.metadata.unique_identifier.empty()) {
+        for (const auto &identifier : book.metadata.identifiers) {
+            if (identifier.id == book.metadata.unique_identifier) {
+                return &identifier;
+            }
+        }
+    }
     for (const auto &identifier : book.metadata.identifiers) {
         if (identifier.scheme == "uuid") {
-            scheme = identifier.scheme;
-            return identifier.value;
+            return &identifier;
         }
     }
     if (!book.metadata.identifiers.empty()) {
-        scheme = book.metadata.identifiers.front().scheme;
-        return book.metadata.identifiers.front().value;
+        return &book.metadata.identifiers.front();
     }
-    static const std::string empty;
-    scheme.clear();
-    return empty;
+    return nullptr;
 }
 
 std::string format_number(double value) {
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     out << value;
     return out.str();
 }
@@ -110,6 +115,10 @@ void write_text_file(const std::string &path, const std::string &text, const std
                      const std::string &newline) {
     if (encoding != "utf-8" && encoding != "UTF-8") {
         fail("Unsupported output encoding: " + encoding + " (only UTF-8 is implemented)");
+    }
+    if (newline == "unix" || newline == "system") {
+        write_bytes(path, text);
+        return;
     }
     write_bytes(path, convert_newlines(text, newline));
 }
@@ -122,7 +131,12 @@ void write_txtz(const std::string &path, const std::string &text, const std::vec
     ZipWriter zip;
     zip.open(path);
     zip.set_deterministic(options.deterministic);
-    zip.add(options.text_name, convert_newlines(text, options.newline));
+    constexpr int TEXT_LEVEL = 3;
+    if (options.newline == "unix" || options.newline == "system") {
+        zip.add(options.text_name, text, TEXT_LEVEL);
+    } else {
+        zip.add(options.text_name, convert_newlines(text, options.newline), TEXT_LEVEL);
+    }
     if (!images.empty()) {
         const auto slash = images.front().name.find('/');
         if (slash != std::string::npos) {
@@ -130,9 +144,18 @@ void write_txtz(const std::string &path, const std::string &text, const std::vec
         }
     }
     for (const auto &image : images) {
-        zip.add(image.name, image.data);
+        if (image.item == nullptr) {
+            fail("Missing image payload for '" + image.name + "'");
+        }
+        image.item->verify();
+        if (image.item->compressed_data.empty()) {
+            zip.add(image.name, image.item->data, 0);
+            continue;
+        }
+        zip.add_raw(image.name, image.item->compressed_data, image.item->compression_method, image.item->crc32_value,
+                    image.item->uncompressed_size);
     }
-    zip.add("metadata.opf", metadata_opf);
+    zip.add("metadata.opf", metadata_opf, TEXT_LEVEL);
     zip.close();
 }
 
@@ -140,16 +163,25 @@ void write_markdown_bundle(const std::string &path, const std::string &text, con
                            const std::string &image_dir, const std::string &newline) {
     write_text_file(path, text, "utf-8", newline);
     const std::filesystem::path parent = std::filesystem::path(path).parent_path();
+    if (!images.empty()) {
+        std::filesystem::path first = std::filesystem::path(images.front().name).parent_path();
+        if (!first.empty()) {
+            std::filesystem::create_directories(parent / first);
+        }
+    }
     for (const auto &image : images) {
+        if (image.item == nullptr) {
+            fail("Missing image payload for '" + image.name + "'");
+        }
+        const std::vector<std::uint8_t> bytes = image.item->decoded_bytes();
         std::filesystem::path image_path = parent / image.name;
-        write_bytes(image_path.string(), image.data);
+        write_bytes(image_path.string(), bytes);
     }
     (void)image_dir;
 }
 
 std::string build_metadata_opf(const Book &book, const std::string &formatting, const std::string &cover_relpath) {
-    std::string scheme;
-    const std::string &identifier = primary_identifier(book, scheme);
+    const Identifier *primary = primary_identifier(book);
 
     std::string out;
     out += "<?xml version='1.0' encoding='utf-8'?>\n";
@@ -158,6 +190,9 @@ std::string build_metadata_opf(const Book &book, const std::string &formatting, 
            "xmlns:oebpackage=\"http://openebook.org/namespaces/oeb-package/1.0/\">\n";
     out += "    <dc:Language>" + xml_escape(book.metadata.language) + "</dc:Language>\n";
     out += "    <dc:Title>" + xml_escape(book.metadata.title) + "</dc:Title>\n";
+    if (!book.metadata.title_sort.empty()) {
+        out += "    <dc:TitleSort>" + xml_escape(book.metadata.title_sort) + "</dc:TitleSort>\n";
+    }
     for (const auto &author : book.metadata.authors) {
         out += "    <dc:Creator";
         if (!author.file_as.empty()) {
@@ -167,13 +202,16 @@ std::string build_metadata_opf(const Book &book, const std::string &formatting, 
         out += xml_escape(author.name);
         out += "</dc:Creator>\n";
     }
-    if (!identifier.empty()) {
+    if (primary != nullptr && !primary->value.empty()) {
         out += "    <dc:Identifier";
-        if (!scheme.empty()) {
-            out += " scheme=\"" + xml_escape(scheme) + "\"";
+        if (!primary->id.empty()) {
+            out += " id=\"" + xml_escape(primary->id) + "\"";
+        }
+        if (!primary->scheme.empty()) {
+            out += " scheme=\"" + xml_escape(primary->scheme) + "\"";
         }
         out += ">";
-        out += xml_escape(identifier);
+        out += xml_escape(primary->value);
         out += "</dc:Identifier>\n";
     }
     if (!book.metadata.publisher.empty()) {
