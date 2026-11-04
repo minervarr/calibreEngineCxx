@@ -1,11 +1,21 @@
+# Python build tool (zipapp + caches)
+__pycache__/
+*.py[cod]
+scripts/*.pyz
+.pytest_cache/
+.venv/
+
 build/
 .cache/
 compile_commands.json
 *.o
 *.a
 *.so
+gmon.out
+gmon.out.*
 .DS_Store
 examples/local/
 examples/buksNerio/out/
+examples/buksNerio/out*/
 examples/buksNerio/*.epub
 examples/buksNerio/*.log
