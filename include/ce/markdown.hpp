@@ -18,8 +18,15 @@ struct MarkdownOptions {
     bool inline_toc = false;
     bool fenced_code = true;
     bool tables = true;
+    int max_line_length = 0;
+    bool force_max_line_length = false;
     std::string image_prefix = "images";
+    std::string extra_css;
+    std::vector<std::string> filter_css;
     double base_font_size_px = 16.0;
+    // When non-empty, the computed style of every element is written to this
+    // TSV file, one row per element. Used by --debug-pipeline.
+    std::string debug_styles_path;
 };
 
 struct RenderedText {
