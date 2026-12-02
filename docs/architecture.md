@@ -148,6 +148,24 @@ sorted by href and named `000000.ext`, `000001.ext`, … The used subset is
 written, so a book may have gaps in names. This matches how references are
 resolved during rendering without a second pass.
 
+## Table rendering
+
+`src/output/table.cpp` is a DOM-free table model. The Markdown writer fills a
+`TableShape` with rows, cells, spans, header flags, block-content flags and
+collapsed text, then `classify_table()` chooses a representation:
+
+- `Transcript`: line-number/speaker/prose table, rendered as a turn list.
+- `KeyValue`: headerless two-column table, rendered as a term/definition list.
+- `Data`: ordinary grid, rendered as a GFM pipe table.
+- `Matrix`: levels across the header and long prose in the body, rendered as a
+  long-format table.
+- `Complex`: a cell contains block content Markdown cannot represent, so the
+  writer keeps an HTML `<table>`.
+
+`build_table_grid()` expands `rowspan`/`colspan` into a rectangular slot map;
+the same map is used for header combination, transcript line ranges and matrix
+rows. The classifier and grid are unit-tested without constructing a DOM.
+
 ## Fixed-layout reconstruction
 
 `src/output/layout.cpp` is a DOM-free geometry layer. The Markdown writer builds

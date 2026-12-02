@@ -33,8 +33,9 @@ Features:
 - Fixed-layout reconstruction from positioned text: title pages, heading
   levels, prose reflow, lists, text tables, multi-column indexes, contents rows
   and page-furniture removal. Full-page images are kept in source order
-- GFM footnotes, definition lists, complex tables, figures, MathML, inline SVG
-  and ruby
+- GFM footnotes, definition lists, semantic table rendering (transcript and
+  key/value lists, data pipe tables, matrix long-format tables), figures, MathML,
+  inline SVG and ruby
 - Plain text output
 - TXTZ output with `index.txt`, `images/` and `metadata.opf`
 - Markdown bundles (`book.md` plus `book_images/`)

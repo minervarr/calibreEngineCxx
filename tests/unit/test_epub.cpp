@@ -254,8 +254,9 @@ TEST_CASE("renders EPUB HTML as Markdown with images") {
     REQUIRE(rendered.text.find("Digital *Restrictions* Management.") != std::string::npos);
     REQUIRE(rendered.text.find("e- *kitap* için.") != std::string::npos);
     REQUIRE(rendered.text.find("***both***.") != std::string::npos);
-    REQUIRE(rendered.text.find("<caption>Data</caption>") != std::string::npos);
-    REQUIRE(rendered.text.find("rowspan=\"2\"") != std::string::npos);
+    REQUIRE(rendered.text.find("Data") != std::string::npos);
+    REQUIRE(rendered.text.find("| **A** | **B** |") != std::string::npos);
+    REQUIRE(rendered.text.find("|  | C |") != std::string::npos);
     REQUIRE(rendered.text.find("![Cover](images/000000.jpg)") != std::string::npos);
     REQUIRE(rendered.used_images.size() == 1);
     const auto images = ce::collect_images(book, rendered.used_images, "images");

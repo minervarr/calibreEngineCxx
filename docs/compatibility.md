@@ -93,11 +93,13 @@ Unsupported properties are ignored rather than turning into literal text.
   addition to the M1 set.
 - Footnote references become GFM `[^n]` links, including notes in other spine
   documents; calibre keeps its own link text.
-- Complex tables, MathML, inline SVG and ruby are emitted as raw HTML. Calibre
-  may flatten or drop them.
-- Simple tables keep their `<caption>` as a paragraph line and use an empty
-  header row when the source has no `<th>`; calibre flattens cells into loose
-  lines.
+- Tables are rendered by content shape: transcripts and headerless key/value
+  tables become lists, data tables become GFM pipe tables, matrices become
+  long-format tables, and only cells with unsupported block content fall back
+  to raw HTML. Calibre flattens or drops most of these distinctions.
+- Tables keep their `<caption>` as a paragraph line and use an empty header row
+  when the source has no `<th>`; calibre flattens cells into loose lines.
+- MathML, inline SVG and ruby are emitted as raw HTML.
 - GFM mode writes `![](src)` for images without alt text; calibre writes
   `!(src)`.
 - GFM mode uses `-` bullets and four-space nesting; calibre uses `+` and tabs.

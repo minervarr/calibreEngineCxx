@@ -23,7 +23,7 @@ searchable, reflowable edition. This duplication is intentional.
    content is allowed only for a documented reason, such as `display:none`,
    scripts, or encrypted resources.
 2. **Markdown first, HTML only when necessary.** GFM cannot express footnotes in
-   every reader, complex tables, MathML, inline SVG or ruby. Use raw HTML for
+   every reader, nested tables, MathML, inline SVG or ruby. Use raw HTML for
    those constructs instead of flattening them into ambiguous text.
 3. **GFM is the default.** `--markdown-compat=gfm` targets clean, portable
    Markdown. `--markdown-compat=calibre` is a compatibility mode, not the
@@ -57,7 +57,7 @@ handles the construct.
 | Code | Inline backticks; fenced blocks in GFM; indented blocks in calibre mode | Current; code-span backticks padded |
 | Links | External links preserved with `--keep-links`; internal links reduced to text | Current; decision documented below |
 | Images | `![alt](prefix/NNNNNN.ext "title")` with stable names | Current; missing resources are logged |
-| Tables | GFM pipe table when simple; HTML `<table>` fallback when complex; fixed-layout text tables reconstructed from aligned columns | Current |
+| Tables | Semantic shape: transcript/key-value lists, data pipe tables, matrix long-format tables, HTML only for unsupported cell content; fixed-layout text tables reconstructed from aligned columns | Current |
 | Horizontal rules | `* * *` | Current |
 | Scene breaks | One blank line; explicit `<hr>` and textual markers preserved. Margin-only spacing is not turned into repeated blank lines | Current |
 | Footnotes | GFM `[^n]` plus definitions at the end | Same- and cross-document current |
@@ -75,7 +75,7 @@ handles the construct.
 Raw HTML is allowed in GFM output only when Markdown cannot express the
 construct without losing meaning:
 
-- complex tables with `rowspan`/`colspan`
+- tables whose cells contain a nested table, `pre`, blockquote or heading
 - MathML
 - inline SVG
 - ruby annotations
@@ -166,20 +166,37 @@ Known gaps:
 
 ## Tables
 
-- Simple table: no `rowspan`/`colspan` and no block content in cells. Emit a GFM
-  pipe table. Cells keep inline emphasis, links and code. Ragged rows are
-  padded to the widest row.
-- A `<caption>` becomes a paragraph line before the pipe table. The computed
+The renderer classifies a table by content shape before choosing a
+representation. The classifier and span grid live in `src/output/table.cpp`;
+they are DOM-free and unit-tested. The goal is the best reader-facing
+structure, not preserving the source grid at any cost.
+
+- Conversation transcript (2–3 columns, line-number labels in the first column,
+  an optional speaker column, prose in the last column): emit a turn list. A
+  `rowspan` on the utterance becomes a line range such as `1–4`; a continuation
+  row without a speaker is merged into the preceding turn; `→` labels are kept.
+  Example: `- **1–4 · J:** ...`.
+- Headerless key/value table (two columns, short left cell, prose or a nested
+  list on the right): emit a bullet list. The term is bold and separated from
+  the definition by an em dash; a nested list stays nested.
+- Data table (short or numeric cells, or a header row): emit a GFM pipe table.
+  Multi-row headers are combined into one header row, for example
+  `School A — N`; `rowspan`/`colspan` are expanded into empty cells. Cells keep
+  inline emphasis, links and code.
+- Matrix table (a header row of levels, one or two leading label columns and
+  long prose cells): emit a long-format table,
+  `| Area | Skill | Level | Descriptor |`.
+- Complex table: emit an HTML `<table>` only when Markdown cannot preserve the
+  cell content (nested table, `pre`, blockquote, heading). Preserve spans,
+  `th`/`td` and captions. Rows are collected only from the table's own
+  `thead`/`tbody`/`tfoot`, not from nested tables.
+- A `<caption>` becomes a paragraph line before the table. The computed
   caption style (for example bold in the book CSS) is preserved.
-- The first row is treated as the header only when it contains `<th>` or sits
-  in `<thead>`. Headerless tables use an empty header row so the first data row
-  stays body text.
-- Paragraph and list boundaries inside a cell become `<br>`; they are not
-  flattened into spaces. Cells containing `pre`, nested tables, headings or
-  blockquotes fall back to the HTML table.
-- Complex table: emit an HTML `<table>` preserving spans, `th`/`td` and
-  captions. Do not flatten cells into a single paragraph. Rows are collected
-  only from the table's own `thead`/`tbody`/`tfoot`, not from nested tables.
+- The first row is treated as a header only when it contains `<th>` or sits
+  in `<thead>`. Headerless data tables use an empty header row so the first
+  data row stays body text.
+- Paragraph and list boundaries inside a data cell become `<br>`; they are not
+  flattened into spaces.
 - Table cell text is escaped for pipes.
 - Fixed-layout text tables are reconstructed when rows and columns align
   consistently. The first row is a header when it is bold; otherwise an empty

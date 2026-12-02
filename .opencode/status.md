@@ -27,6 +27,12 @@ M9, M10 and M13.1 in this file are historical passes, not roadmap milestones.
 
 ## Runtime checks
 
+- M17 semantic tables: `Team_Teaching…md` has 0 raw `<table>` tags; Excerpts
+  1–4 are turn lists, glossary/schedule tables are lists, Tables 4.1/7.1 and
+  10.1 are pipe tables, CEFR is a 30-row long-format table.
+- M17 ASan conversion of the sample book exits 0; pandoc parses the final
+  Markdown; deterministic TXTZ check passes.
+- `tools/check-all.sh`: release/dev 206/206, Python 12/12.
 - Quick-start EPUB: TXTZ with Markdown, inline TOC and images, exit 0.
 - MEE EPUB: TXTZ with Markdown and 118 images, exit 0.
 - Benchmark (`tools/bench.sh`, MEE level 1): 170 ms typical, ~14.7 MB peak RSS,

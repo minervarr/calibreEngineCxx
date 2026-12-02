@@ -17,6 +17,7 @@ add_executable(ce_tests
   unit/test_markdown_plain.cpp
   unit/test_markdown_styles.cpp
   unit/test_layout.cpp
+  unit/test_table.cpp
 )
 
 target_link_libraries(ce_tests PRIVATE ce_core Catch2::Catch2WithMain)

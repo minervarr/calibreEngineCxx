@@ -33,7 +33,7 @@ check "$work/semantics.md" "[^1]: Remote note."
 check "$work/semantics.md" "[^2]: Local note."
 check "$work/semantics.md" "Term
 : Definition"
-check "$work/semantics.md" "rowspan=\"2\""
+check "$work/semantics.md" "| **A** | **B** |"
 check "$work/semantics.md" "Figure caption."
 check "$work/semantics.md" "<ruby>"
 check "$work/semantics.md" "<math><mi>x</mi><mo>+</mo><mn>1</mn></math>"

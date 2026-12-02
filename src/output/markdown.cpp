@@ -1,6 +1,7 @@
 #include "ce/markdown.hpp"
 
 #include "layout.hpp"
+#include "table.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -654,6 +655,60 @@ void collect_text(const HtmlDoc::Node &node, std::string &out) {
     for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
         collect_text(child, out);
     }
+}
+
+std::string cell_plain_text(const HtmlDoc::Node &cell) {
+    std::string text;
+    collect_text(cell, text);
+    return collapse_ws(text);
+}
+
+TableShape make_table_shape(const std::vector<HtmlDoc::Node> &rows, std::size_t header_row_count, std::string caption) {
+    TableShape shape;
+    shape.caption = std::move(caption);
+    shape.header_row_count = std::min(header_row_count, rows.size());
+    shape.rows.reserve(rows.size());
+    for (std::size_t r = 0; r < rows.size(); ++r) {
+        TableRowShape row;
+        row.header = r < shape.header_row_count;
+        for (auto child = rows[r].first_child(); child.valid(); child = child.next_sibling()) {
+            if (!child.is_element()) {
+                continue;
+            }
+            const std::string_view tag = child.tag_view();
+            if (tag != "td" && tag != "th") {
+                continue;
+            }
+            TableCellShape cell;
+            cell.header = tag == "th";
+            if (const auto value = child.attr_view("colspan"); value.has_value()) {
+                cell.colspan = parse_span_value(*value);
+            }
+            if (const auto value = child.attr_view("rowspan"); value.has_value()) {
+                cell.rowspan = parse_span_value(*value);
+            }
+            cell.block_content = cell_has_block_content(child);
+            cell.text = cell_plain_text(child);
+            cell.text_length = cell.text.size();
+            row.cells.push_back(std::move(cell));
+        }
+        shape.rows.push_back(std::move(row));
+    }
+    return shape;
+}
+
+std::vector<HtmlDoc::Node> table_row_cells(const HtmlDoc::Node &row) {
+    std::vector<HtmlDoc::Node> cells;
+    for (auto child = row.first_child(); child.valid(); child = child.next_sibling()) {
+        if (!child.is_element()) {
+            continue;
+        }
+        const std::string_view tag = child.tag_view();
+        if (tag == "td" || tag == "th") {
+            cells.push_back(child);
+        }
+    }
+    return cells;
 }
 
 bool attr_contains(const HtmlDoc::Node &node, std::string_view name, std::string_view token) {
@@ -2219,6 +2274,466 @@ class Writer {
         return result;
     }
 
+    // Render a cell as a block so a key/value table can keep a nested list or
+    // several paragraphs instead of flattening them into <br> runs.
+    std::string render_cell_block(const HtmlDoc::Node &cell, const ComputedStyle &style) {
+        Writer inner(book_, options_, log_, images_, resolver_, footnotes_, layout_state_, plain_);
+        inner.doc_archive_path_ = doc_archive_path_;
+        inner.in_footnote_ = in_footnote_;
+        inner.render_children(cell, style);
+        inner.close_inline();
+        return trim(inner.take());
+    }
+
+    static std::string escape_pipes(std::string text) {
+        std::string escaped;
+        escaped.reserve(text.size());
+        for (const char c : text) {
+            if (c == '|') {
+                escaped += "\\|";
+            } else {
+                escaped.push_back(c);
+            }
+        }
+        return escaped;
+    }
+
+    std::vector<std::string> combined_header_labels(const std::vector<std::vector<std::string>> &rendered,
+                                                    const TableGrid &grid, std::size_t header_rows) const {
+        std::vector<std::string> headers(grid.columns);
+        for (std::size_t col = 0; col < grid.columns; ++col) {
+            std::string combined;
+            std::string previous;
+            for (std::size_t r = 0; r < header_rows && r < grid.slots.size(); ++r) {
+                if (col >= grid.slots[r].size()) {
+                    continue;
+                }
+                const auto ref = grid.slots[r][col];
+                if (!ref.valid || ref.row >= rendered.size() || ref.cell >= rendered[ref.row].size()) {
+                    continue;
+                }
+                std::string text = trim(rendered[ref.row][ref.cell]);
+                if (text.empty() || text == previous) {
+                    continue;
+                }
+                if (!combined.empty()) {
+                    combined += " \xE2\x80\x94 ";
+                }
+                combined += text;
+                previous = std::move(text);
+            }
+            headers[col] = std::move(combined);
+        }
+        return headers;
+    }
+
+    bool render_data_table(const std::vector<HtmlDoc::Node> &rows, const TableShape &shape,
+                           const ComputedStyle &style) {
+        if (rows.empty()) {
+            return false;
+        }
+        const TableGrid grid = build_table_grid(shape);
+        if (grid.columns == 0) {
+            return false;
+        }
+        std::vector<std::vector<HtmlDoc::Node>> row_cells(rows.size());
+        std::vector<std::vector<std::string>> rendered(rows.size());
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            row_cells[r] = table_row_cells(rows[r]);
+            rendered[r].reserve(row_cells[r].size());
+            for (const auto &cell : row_cells[r]) {
+                const auto cell_style = resolver_.compute(cell, style);
+                rendered[r].push_back(render_cell_text(cell, cell_style));
+            }
+        }
+
+        const auto headers = combined_header_labels(rendered, grid, shape.header_row_count);
+        auto emit_row = [&](const std::vector<std::string> &values) {
+            out_.push_back('|');
+            for (std::size_t col = 0; col < grid.columns; ++col) {
+                out_ += " ";
+                if (col < values.size()) {
+                    out_ += escape_pipes(values[col]);
+                }
+                out_ += " |";
+            }
+            out_.push_back('\n');
+        };
+
+        emit_row(headers);
+        out_.push_back('|');
+        for (std::size_t col = 0; col < grid.columns; ++col) {
+            out_ += " --- |";
+        }
+        out_.push_back('\n');
+
+        for (std::size_t r = shape.header_row_count; r < rows.size(); ++r) {
+            std::vector<std::string> values(grid.columns);
+            for (std::size_t col = 0; col < grid.columns; ++col) {
+                if (col >= grid.slots[r].size() || !grid.slots[r][col].valid || !grid.origin[r][col]) {
+                    continue;
+                }
+                const auto ref = grid.slots[r][col];
+                if (ref.row < rendered.size() && ref.cell < rendered[ref.row].size()) {
+                    values[col] = rendered[ref.row][ref.cell];
+                }
+            }
+            emit_row(values);
+        }
+        return true;
+    }
+
+    bool render_transcript_table(const std::vector<HtmlDoc::Node> &rows, const TableShape &shape,
+                                 const ComputedStyle &style) {
+        struct TranscriptItem {
+            std::string first_label;
+            std::size_t last_row = 0;
+            std::string speaker;
+            std::string text;
+        };
+
+        if (rows.empty() || shape.rows.empty()) {
+            return false;
+        }
+        const TableGrid grid = build_table_grid(shape);
+        if (grid.columns < 2) {
+            return false;
+        }
+        std::vector<std::vector<HtmlDoc::Node>> row_cells(rows.size());
+        std::vector<std::vector<std::string>> rendered(rows.size());
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            row_cells[r] = table_row_cells(rows[r]);
+            rendered[r].reserve(row_cells[r].size());
+            for (const auto &cell : row_cells[r]) {
+                const auto cell_style = resolver_.compute(cell, style);
+                rendered[r].push_back(render_cell_text(cell, cell_style));
+            }
+        }
+
+        std::vector<std::string> row_labels(rows.size());
+        std::string last_label;
+        for (std::size_t r = 0; r < shape.rows.size(); ++r) {
+            if (shape.rows[r].cells.empty()) {
+                row_labels[r] = last_label;
+                continue;
+            }
+            std::string label;
+            std::string rest;
+            if (parse_line_label(shape.rows[r].cells[0].text, label, rest)) {
+                last_label = label;
+            }
+            row_labels[r] = last_label;
+        }
+
+        std::vector<TranscriptItem> items;
+        std::size_t covered_until = 0;
+        bool has_current = false;
+        TranscriptItem current;
+        const std::size_t text_column = grid.columns - 1;
+
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            if (r < covered_until) {
+                continue;
+            }
+            if (r >= shape.rows.size() || shape.rows[r].cells.empty()) {
+                continue;
+            }
+            const std::string &label = row_labels[r];
+            if (label.empty()) {
+                continue;
+            }
+            std::string parsed_label;
+            std::string rest;
+            parse_line_label(shape.rows[r].cells[0].text, parsed_label, rest);
+            std::string speaker = rest;
+            bool speaker_column_is_speaker = false;
+            if (grid.columns == 3 && shape.rows[r].cells.size() >= 2) {
+                const std::string &cell_speaker = shape.rows[r].cells[1].text;
+                speaker_column_is_speaker =
+                    !cell_speaker.empty() && (cell_speaker.back() == ':' || cell_speaker.size() <= 12);
+                if (speaker_column_is_speaker) {
+                    speaker = cell_speaker;
+                }
+            }
+            if (!speaker.empty() && speaker.back() != ':') {
+                speaker.push_back(':');
+            }
+
+            std::size_t span_end = r;
+            const bool has_text_slot = text_column < grid.slots[r].size();
+            const auto text_ref = has_text_slot ? grid.slots[r][text_column] : TableCellRef{};
+            if (text_ref.valid && text_ref.row < r) {
+                continue;
+            }
+            if (text_ref.valid && text_ref.row < shape.rows.size() &&
+                text_ref.cell < shape.rows[text_ref.row].cells.size()) {
+                const auto &text_cell = shape.rows[text_ref.row].cells[text_ref.cell];
+                span_end = r + static_cast<std::size_t>(std::max(text_cell.rowspan, 1)) - 1;
+                if (span_end >= rows.size()) {
+                    span_end = rows.size() - 1;
+                }
+            }
+            std::string text;
+            if (text_ref.valid && text_ref.row < rendered.size() && text_ref.cell < rendered[text_ref.row].size()) {
+                text = rendered[text_ref.row][text_ref.cell];
+            }
+            if (text.empty() && !speaker_column_is_speaker && r < rendered.size() && rendered[r].size() >= 2) {
+                text = rendered[r][1];
+            }
+            if (grid.columns == 3 && !speaker_column_is_speaker && r < rendered.size() && rendered[r].size() >= 2) {
+                const std::string &alternate = rendered[r][1];
+                if (!alternate.empty() && !text.empty() && alternate != text) {
+                    text = alternate + "<br>" + text;
+                }
+            }
+
+            if (!has_current) {
+                if (text.empty() && speaker.empty()) {
+                    covered_until = std::max(covered_until, span_end + 1);
+                    continue;
+                }
+                current = TranscriptItem{label, span_end, speaker, text};
+                has_current = true;
+                covered_until = std::max(covered_until, span_end + 1);
+                continue;
+            }
+
+            // A continuation row without a speaker belongs to the previous
+            // turn. This is the common shape of CA transcripts: one utterance
+            // is spread over several numbered lines, then translated.
+            if (grid.columns == 3 && speaker.empty()) {
+                if (!text.empty()) {
+                    if (!current.text.empty()) {
+                        current.text += "<br>";
+                    }
+                    current.text += text;
+                }
+                current.last_row = std::max(current.last_row, span_end);
+                covered_until = std::max(covered_until, span_end + 1);
+                continue;
+            }
+
+            items.push_back(std::move(current));
+            current = TranscriptItem{label, span_end, speaker, text};
+            has_current = true;
+            covered_until = std::max(covered_until, span_end + 1);
+        }
+        if (has_current) {
+            items.push_back(std::move(current));
+        }
+
+        bool emitted = false;
+        for (const auto &item : items) {
+            const std::string last = item.last_row < row_labels.size() ? row_labels[item.last_row] : item.first_label;
+            const std::string range = format_line_range(item.first_label, last);
+            if (range.empty()) {
+                continue;
+            }
+            out_ += "- **";
+            out_ += escape_markdown(range, false, !options_.gfm);
+            if (!item.speaker.empty()) {
+                out_ += " \xC2\xB7 ";
+                out_ += escape_markdown(item.speaker, false, !options_.gfm);
+            }
+            out_ += "**";
+            if (!item.text.empty()) {
+                out_ += " ";
+                out_ += item.text;
+            }
+            out_.push_back('\n');
+            line_start_ = true;
+            emitted = true;
+        }
+        return emitted;
+    }
+
+    bool render_key_value_table(const std::vector<HtmlDoc::Node> &rows, const ComputedStyle &style) {
+        struct KeyValueItem {
+            std::string key;
+            std::string value;
+        };
+        std::vector<KeyValueItem> items;
+        for (const auto &row : rows) {
+            const auto cells = table_row_cells(row);
+            if (cells.size() < 2) {
+                continue;
+            }
+            const auto key_style = resolver_.compute(cells[0], style);
+            const auto value_style = resolver_.compute(cells[1], style);
+            std::string key = trim(render_inline_text(cells[0], key_style, true));
+            std::string value = render_cell_block(cells[1], value_style);
+            if (key.empty() && value.empty()) {
+                continue;
+            }
+            items.push_back(KeyValueItem{std::move(key), std::move(value)});
+        }
+        if (items.empty()) {
+            return false;
+        }
+
+        for (const auto &item : items) {
+            if (item.value.empty()) {
+                out_ += "- **";
+                out_ += item.key;
+                out_ += "**\n";
+                continue;
+            }
+            if (item.value.find('\n') == std::string::npos) {
+                out_ += "- ";
+                if (!item.key.empty()) {
+                    out_ += "**";
+                    out_ += item.key;
+                    out_ += "** \xE2\x80\x94 ";
+                }
+                out_ += item.value;
+                out_.push_back('\n');
+                continue;
+            }
+
+            out_ += "- ";
+            if (!item.key.empty()) {
+                out_ += "**";
+                out_ += item.key;
+                out_ += "**";
+            }
+            out_.push_back('\n');
+            const bool starts_list = line_starts_list_marker(item.value, 0);
+            if (!starts_list) {
+                out_.push_back('\n');
+            }
+            out_ += indent_lines(item.value, starts_list ? "  " : "    ", starts_list ? "  " : "    ");
+        }
+        line_start_ = true;
+        return true;
+    }
+
+    bool render_matrix_table(const std::vector<HtmlDoc::Node> &rows, const TableShape &shape,
+                             const ComputedStyle &style) {
+        const TableGrid grid = build_table_grid(shape);
+        if (grid.columns < 4 || shape.header_row_count == 0 || shape.header_row_count >= rows.size()) {
+            return false;
+        }
+        std::vector<std::vector<HtmlDoc::Node>> row_cells(rows.size());
+        std::vector<std::vector<std::string>> rendered(rows.size());
+        for (std::size_t r = 0; r < rows.size(); ++r) {
+            row_cells[r] = table_row_cells(rows[r]);
+            rendered[r].reserve(row_cells[r].size());
+            for (const auto &cell : row_cells[r]) {
+                const auto cell_style = resolver_.compute(cell, style);
+                rendered[r].push_back(render_cell_text(cell, cell_style));
+            }
+        }
+        const auto headers = combined_header_labels(rendered, grid, shape.header_row_count);
+
+        std::size_t leading = 0;
+        while (leading < grid.columns && trim(headers[leading]).empty()) {
+            ++leading;
+        }
+        if (leading == 0) {
+            leading = 1;
+        }
+        if (leading >= grid.columns) {
+            leading = grid.columns - 1;
+        }
+        if (grid.columns - leading < 3) {
+            return false;
+        }
+
+        std::vector<std::string> leading_names(leading);
+        if (leading == 1) {
+            leading_names[0] = "Category";
+        } else if (leading == 2) {
+            leading_names[0] = "Area";
+            leading_names[1] = "Skill";
+        } else {
+            for (std::size_t i = 0; i < leading; ++i) {
+                leading_names[i] = "Group " + std::to_string(i + 1);
+            }
+        }
+        for (std::size_t i = 0; i < leading; ++i) {
+            if (!trim(headers[i]).empty()) {
+                leading_names[i] = headers[i];
+            }
+        }
+
+        std::vector<std::string> level_labels(grid.columns - leading);
+        for (std::size_t i = 0; i < level_labels.size(); ++i) {
+            level_labels[i] = headers[leading + i];
+        }
+
+        auto emit_header = [&]() {
+            out_.push_back('|');
+            for (const auto &name : leading_names) {
+                out_ += " ";
+                out_ += escape_pipes(name);
+                out_ += " |";
+            }
+            out_ += " Level | Descriptor |\n";
+            out_.push_back('|');
+            for (std::size_t i = 0; i < leading; ++i) {
+                out_ += " --- |";
+            }
+            out_ += " --- | --- |\n";
+        };
+
+        struct MatrixRow {
+            std::vector<std::string> leading;
+            std::string level;
+            std::string text;
+        };
+        std::vector<MatrixRow> matrix_rows;
+        std::vector<std::string> carry(leading);
+        for (std::size_t r = shape.header_row_count; r < rows.size(); ++r) {
+            std::vector<std::string> lead(leading);
+            for (std::size_t i = 0; i < leading; ++i) {
+                std::string text;
+                if (i < grid.slots[r].size() && grid.slots[r][i].valid) {
+                    const auto ref = grid.slots[r][i];
+                    if (ref.row < rendered.size() && ref.cell < rendered[ref.row].size()) {
+                        text = trim(rendered[ref.row][ref.cell]);
+                    }
+                }
+                if (!text.empty()) {
+                    carry[i] = std::move(text);
+                }
+                lead[i] = carry[i];
+            }
+            for (std::size_t col = leading; col < grid.columns; ++col) {
+                if (col >= grid.slots[r].size() || !grid.slots[r][col].valid || !grid.origin[r][col]) {
+                    continue;
+                }
+                const auto ref = grid.slots[r][col];
+                if (ref.row >= rendered.size() || ref.cell >= rendered[ref.row].size()) {
+                    continue;
+                }
+                const std::string text = trim(rendered[ref.row][ref.cell]);
+                if (text.empty()) {
+                    continue;
+                }
+                matrix_rows.push_back(MatrixRow{lead, level_labels[col - leading], text});
+            }
+        }
+        if (matrix_rows.empty()) {
+            return false;
+        }
+
+        emit_header();
+        for (const auto &row : matrix_rows) {
+            out_.push_back('|');
+            for (const auto &value : row.leading) {
+                out_ += " ";
+                out_ += escape_pipes(value);
+                out_ += " |";
+            }
+            out_ += " ";
+            out_ += escape_pipes(row.level);
+            out_ += " | ";
+            out_ += escape_pipes(row.text);
+            out_ += " |\n";
+        }
+        return true;
+    }
+
     void render_definition_list(const HtmlDoc::Node &node, const ComputedStyle &style) {
         if (!node_has_visible_content(node)) {
             return;
@@ -2321,16 +2836,13 @@ class Writer {
                     if (!attr.has_value()) {
                         continue;
                     }
-                    try {
-                        const int value = std::stoi(*attr);
-                        if (value > 1) {
-                            out_ += " ";
-                            out_ += name;
-                            out_ += "=\"";
-                            out_ += std::to_string(value);
-                            out_ += "\"";
-                        }
-                    } catch (...) {
+                    const int value = parse_span_value(*attr);
+                    if (value > 1) {
+                        out_ += " ";
+                        out_ += name;
+                        out_ += "=\"";
+                        out_ += std::to_string(value);
+                        out_ += "\"";
                     }
                 }
                 out_.push_back('>');
@@ -2361,30 +2873,13 @@ class Writer {
             return;
         }
 
-        // Decide whether the table needs the raw HTML fallback before
-        // rendering any cell: rendering can register footnotes and mark
-        // images as used, and a fallback must not leave those side effects.
-        for (const auto &row : rows) {
-            for (auto child = row.first_child(); child.valid(); child = child.next_sibling()) {
-                if (!child.is_element()) {
-                    continue;
-                }
-                const auto tag = child.tag_view();
-                if (tag != "td" && tag != "th") {
-                    continue;
-                }
-                if (child.has_attr("colspan") || child.has_attr("rowspan") || cell_has_block_content(child)) {
-                    render_html_table(node);
-                    return;
-                }
-            }
-        }
-
+        std::string caption_plain;
         std::string caption;
         for (auto child = node.first_child(); child.valid(); child = child.next_sibling()) {
             if (!child.is_element() || child.tag_view() != "caption") {
                 continue;
             }
+            caption_plain = cell_plain_text(child);
             const auto caption_style = resolver_.compute(child, style);
             if (caption_style.display != Display::None) {
                 caption = render_inline_text(child, caption_style, true);
@@ -2392,47 +2887,18 @@ class Writer {
             break;
         }
 
-        std::vector<std::vector<std::string>> cells;
-        bool first_row_header = false;
+        std::size_t header_row_count = 0;
         for (const auto &row : rows) {
-            std::vector<std::string> row_cells;
-            for (auto child = row.first_child(); child.valid(); child = child.next_sibling()) {
-                if (!child.is_element()) {
-                    continue;
-                }
-                const auto tag = child.tag_view();
-                if (tag != "td" && tag != "th") {
-                    continue;
-                }
-                const auto cell_style = resolver_.compute(child, style);
-                std::string text = render_cell_text(child, cell_style);
-                std::string escaped;
-                for (const char c : text) {
-                    if (c == '|') {
-                        escaped += "\\|";
-                    } else {
-                        escaped.push_back(c);
-                    }
-                }
-                row_cells.push_back(std::move(escaped));
+            if (!row_is_header(row)) {
+                break;
             }
-            if (row_cells.empty()) {
-                continue;
-            }
-            if (cells.empty()) {
-                first_row_header = row_is_header(row);
-            }
-            cells.push_back(std::move(row_cells));
+            ++header_row_count;
         }
-        if (cells.empty()) {
-            render_children(node, style);
-            ensure_blank_line();
+        const TableShape shape = make_table_shape(rows, header_row_count, caption_plain);
+        const TableKind kind = classify_table(shape);
+        if (kind == TableKind::Complex) {
+            render_html_table(node);
             return;
-        }
-
-        std::size_t columns = 0;
-        for (const auto &row : cells) {
-            columns = std::max(columns, row.size());
         }
 
         if (!caption.empty()) {
@@ -2440,30 +2906,21 @@ class Writer {
             ensure_blank_line();
         }
 
-        auto emit_row = [&](const std::vector<std::string> &row) {
-            out_.push_back('|');
-            for (std::size_t c = 0; c < columns; ++c) {
-                out_.push_back(' ');
-                if (c < row.size()) {
-                    out_ += row[c];
-                }
-                out_ += " |";
-            }
-            out_.push_back('\n');
-        };
-
-        if (first_row_header) {
-            emit_row(cells.front());
-        } else {
-            emit_row(std::vector<std::string>(columns));
+        bool rendered = false;
+        if (kind == TableKind::Transcript) {
+            rendered = render_transcript_table(rows, shape, style);
+        } else if (kind == TableKind::KeyValue) {
+            rendered = render_key_value_table(rows, style);
+        } else if (kind == TableKind::Matrix) {
+            rendered = render_matrix_table(rows, shape, style);
         }
-        out_.push_back('|');
-        for (std::size_t c = 0; c < columns; ++c) {
-            out_ += " --- |";
+        if (!rendered) {
+            rendered = render_data_table(rows, shape, style);
         }
-        out_.push_back('\n');
-        for (std::size_t r = first_row_header ? 1 : 0; r < cells.size(); ++r) {
-            emit_row(cells[r]);
+        if (!rendered) {
+            render_children(node, style);
+            ensure_blank_line();
+            return;
         }
         line_start_ = true;
         ensure_blank_line();

@@ -119,6 +119,78 @@ TEST_CASE("does not merge nested table rows into the outer table") {
     REQUIRE(text.find("<td><table><tbody><tr><td>Inner</td></tr></tbody></table></td>") != std::string::npos);
 }
 
+TEST_CASE("renders conversation transcripts as a turn list") {
+    const std::string text = render_markdown(
+        "<table><caption><b>Excerpt 1</b></caption>"
+        "<tr><td>1</td><td>J:</td><td rowspan='2'><p>Hello there, this is a long utterance.</p></td></tr>"
+        "<tr><td>2</td><td/></tr>"
+        "<tr><td>3</td><td>S:</td><td>Hi.</td></tr></table>");
+    REQUIRE(text.find("**Excerpt 1**") != std::string::npos);
+    REQUIRE(text.find("- **1\xE2\x80\x93"
+                      "2 \xC2\xB7 J:** Hello there, this is a long utterance.") != std::string::npos);
+    REQUIRE(text.find("- **3 \xC2\xB7 S:** Hi.") != std::string::npos);
+    REQUIRE(text.find("<table>") == std::string::npos);
+}
+
+TEST_CASE("transcript rows keep an utterance stored in the speaker column") {
+    const std::string text =
+        render_markdown("<table><caption>Excerpt 4</caption>"
+                        "<tr><td>35</td><td>A:</td><td>Is Japanese difficult? Yes, IT (0.6) IS.</td></tr>"
+                        "<tr><td>36</td><td>SS:</td><td>Yes, he is difficult.</td></tr>"
+                        "<tr><td>\xE2\x86\x92"
+                        "37 A:</td><td>He is \xE2\x80\x93 I am difficult?</td><td/></tr>"
+                        "<tr><td>38</td><td></td><td>Yes, he is difficult.=</td></tr></table>");
+    REQUIRE(text.find("- **\xE2\x86\x92"
+                      "37\xE2\x80\x93"
+                      "38 \xC2\xB7 A:** He is \xE2\x80\x93 I am difficult?<br>Yes, he "
+                      "is difficult.=") != std::string::npos);
+    REQUIRE(text.find("<table>") == std::string::npos);
+}
+
+TEST_CASE("renders headerless key/value tables as a list") {
+    const std::string text = render_markdown("<table><tr><td>(.)</td><td>Just noticeable pause</td></tr>"
+                                             "<tr><td>(words)</td><td>A guess at unclear speech</td></tr></table>");
+    REQUIRE(text.find("- **(.)** \xE2\x80\x94 Just noticeable pause") != std::string::npos);
+    REQUIRE(text.find("- **(words)** \xE2\x80\x94 A guess at unclear speech") != std::string::npos);
+    REQUIRE(text.find("<table>") == std::string::npos);
+}
+
+TEST_CASE("combines multi-row table headers into one GFM header") {
+    const std::string text =
+        render_markdown("<table><thead>"
+                        "<tr><th></th><th colspan='2'>School A</th></tr>"
+                        "<tr><th></th><th>N</th><th>Mean</th></tr>"
+                        "</thead><tbody><tr><td>Attitude</td><td>30</td><td>1.40</td></tr></tbody></table>");
+    REQUIRE(text.find("|  | **School A** \xE2\x80\x94 **N** | **School A** \xE2\x80\x94 **Mean** |") !=
+            std::string::npos);
+    REQUIRE(text.find("| Attitude | 30 | 1.40 |") != std::string::npos);
+    REQUIRE(text.find("<table>") == std::string::npos);
+}
+
+TEST_CASE("renders matrix tables in long format") {
+    const std::string long_text =
+        "This descriptor is deliberately long enough to be treated as prose by the classifier.";
+    const std::string text =
+        render_markdown("<table><thead><tr><th></th><th></th><th>A1</th><th>A2</th><th>B1</th></tr></thead><tbody>"
+                        "<tr><td rowspan='2'>Understanding</td><td>Listening</td><td>" +
+                        long_text + "</td><td>" + long_text + "</td><td>" + long_text +
+                        "</td></tr>"
+                        "<tr><td>Reading</td><td>" +
+                        long_text + "</td><td>" + long_text + "</td><td>" + long_text + "</td></tr></tbody></table>");
+    REQUIRE(text.find("| Area | Skill | Level | Descriptor |") != std::string::npos);
+    REQUIRE(text.find("| Understanding | Listening | **A1** |") != std::string::npos);
+    REQUIRE(text.find("| Understanding | Reading | **B1** |") != std::string::npos);
+    REQUIRE(text.find("<table>") == std::string::npos);
+}
+
+TEST_CASE("a single-unit rowspan does not force the HTML fallback") {
+    const std::string text = render_markdown("<table><tr><th rowspan='1'>A</th><th>B</th></tr>"
+                                             "<tr><td>C</td><td>D</td></tr></table>");
+    REQUIRE(text.find("| **A** | **B** |") != std::string::npos);
+    REQUIRE(text.find("| C | D |") != std::string::npos);
+    REQUIRE(text.find("<table>") == std::string::npos);
+}
+
 TEST_CASE("renders thematic breaks, line breaks and strike-through") {
     const std::string text = render_markdown("<p>line<br/>break</p><hr/><p><del>gone</del></p>");
     REQUIRE(text.find("line  \nbreak") != std::string::npos);

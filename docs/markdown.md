@@ -26,10 +26,17 @@ the current renderer behavior.
 - `pre` → fenced code block with `language-…` class detection in GFM mode;
   four-space indentation in calibre-compat mode.
 - `hr` → `* * *`.
-- `table` → GFM pipe table when the table is simple (no `rowspan`/`colspan`).
-  Cells keep inline emphasis, links and code. Complex tables become raw HTML
-  `<table>` with `rowspan`/`colspan`, caption and cell markup preserved where
-  it can be represented safely.
+- `table` → semantic representation chosen by content shape:
+  - conversation transcript → turn list with line ranges, e.g.
+    `- **1–4 · J:** ...`;
+  - headerless key/value table → bullet list;
+  - data table → GFM pipe table, with multi-row headers combined and spans
+    expanded into empty cells;
+  - matrix table → long-format table
+    (`| Area | Skill | Level | Descriptor |`);
+  - cells containing a nested table, `pre`, blockquote or heading → raw HTML
+    `<table>` with spans, caption and safe cell markup preserved.
+  Cells keep inline emphasis, links and code.
 - Structural blocks are separated by exactly one blank line. CSS margins do not
   create blank paragraphs; explicit scene-break markers are preserved.
 - Empty blocks and `<br>`-only paragraphs are skipped. Leading and trailing

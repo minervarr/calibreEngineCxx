@@ -5,7 +5,7 @@ or on third-party books.
 
 | Case | Covers |
 | --- | --- |
-| `semantics.epub` | Same- and cross-document footnotes, definition lists, complex tables, figures/captions, ruby, sub/sup, MathML, inline SVG |
+| `semantics.epub` | Same- and cross-document footnotes, definition lists, spanned tables, figures/captions, ruby, sub/sup, MathML, inline SVG |
 | `encoding.epub` | Windows-1252 XML declaration and `<meta charset>` |
 | `malformed.epub` | Unclosed XHTML tags, recovered by the HTML5 parser |
 | `styles.epub` | Stylesheet document order, media queries, local `@import`, `@supports`, custom properties and `var()`, font/list-style/text-decoration shorthands, `white-space: pre-line`, visibility overrides |

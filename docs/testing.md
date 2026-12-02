@@ -96,7 +96,7 @@ Calibre is the oracle, but it is not a build or runtime dependency.
 The committed corpus lives in `tests/corpus`:
 
 - `quick_start/` — calibre's six redistributable quick-start EPUBs (CC BY-SA)
-- `synthetic/` — generated EPUBs for footnotes, definitions, complex tables,
+- `synthetic/` — generated EPUBs for footnotes, definitions, table semantics,
   figures, ruby, MathML, SVG, CSS fidelity, encodings, malformed XHTML,
   fixed-layout reconstruction (`layout.epub`) and reflowable formatting
   (`formatting.epub`)

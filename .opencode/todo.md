@@ -455,3 +455,27 @@ Corresponds to the Klend-ario build tooling port.
 - [x] S13.7.5 Bound `unwrap_pagebreaks` moved-child traversal
 - [x] S13.7.6 Add nested-image/footnote, directory-flag and href regression tests
 - [x] S13.7.7 Release/dev suites: 194/194; check-all and fuzz pass
+
+## M17: Reader-first table rendering | status: completed
+
+### T17.1: Semantic table model | status: completed
+
+- [x] S17.1.1 Add DOM-free `TableShape`, span grid and classifier in `src/output/table.cpp`
+- [x] S17.1.2 Parse line labels, span values and line ranges explicitly (no regex)
+- [x] S17.1.3 Add pure unit tests for spans, labels, grid and classification
+
+### T17.2: Render by content shape | status: completed
+
+- [x] S17.2.1 Transcript tables become turn lists with line ranges and `→` labels
+- [x] S17.2.2 Headerless key/value tables become bullet lists; nested lists stay nested
+- [x] S17.2.3 Data tables become GFM pipe tables with combined multi-row headers
+- [x] S17.2.4 Matrix tables become long-format `Area | Skill | Level | Descriptor` tables
+- [x] S17.2.5 Raw HTML reserved for cells with nested tables, `pre`, blockquote or heading
+
+### T17.3: Verification and docs | status: completed
+
+- [x] S17.3.1 Renderer regression tests for transcripts, key/value, headers, matrices and `rowspan="1"`
+- [x] S17.3.2 Golden corpus and synthetic marker updated
+- [x] S17.3.3 `tools/check-all.sh`: release/dev 206/206, Python 12/12
+- [x] S17.3.4 Regenerate `examples/buksNerio/out/Team_Teaching…md`; no raw `<table>` remains
+- [x] S17.3.5 Update README, architecture, compatibility, Markdown and quality docs

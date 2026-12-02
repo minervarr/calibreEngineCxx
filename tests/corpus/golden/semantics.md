@@ -5,11 +5,11 @@ See [^1] and [^2].
 Term
 : Definition
 
-<table>
-<caption>Complex</caption>
-<tr><th rowspan="2">A</th><th>B</th></tr>
-<tr><td>C</td></tr>
-</table>
+Complex
+
+| **A** | **B** |
+| --- | --- |
+|  | C |
 
 ![Pic](semantics_images/000000.png)
 

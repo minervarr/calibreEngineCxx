@@ -208,7 +208,8 @@ correct structure, valid Markdown, honest options, robust failure modes.
 - [x] Same-document GFM footnotes with global numbering
 - [x] Footnotes in separate spine documents
 - [x] Definition lists
-- [x] Complex tables: HTML fallback instead of flattened text
+- [x] Complex tables: HTML fallback instead of flattened text (superseded by
+      the semantic table renderer, M17)
 - [x] Figures and captions
 - [x] `sub`, `sup`, `ruby`, `mark`, `ins`
 - [x] MathML and inline SVG: preserve as raw HTML or document the loss

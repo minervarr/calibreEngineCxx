@@ -80,6 +80,10 @@ Python dependency.
   geometry layer. The writer builds spans from positioned elements; the layer
   decides lines, reading order, blocks and page furniture. Keep it separate
   from DOM traversal and test the pure grouping functions directly.
+- Reflowable table classification lives in `src/output/table.cpp`, a DOM-free
+  model and span grid. The writer fills `TableShape`; the classifier chooses
+  transcript, key/value, data, matrix or HTML fallback. Keep the classifier
+  and grid functions unit-tested and free of DOM dependencies.
 - Page images in fixed-layout books are kept in source order before the
   reconstructed text. The image is the visual authority; the text layer is a
   searchable edition. Do not add OCR or image-based table reconstruction.

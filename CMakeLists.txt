@@ -121,6 +121,7 @@ add_library(ce_core STATIC
   src/formats/epub.cpp
   src/output/markdown.cpp
   src/output/layout.cpp
+  src/output/table.cpp
   src/output/txtz.cpp
 )
 

@@ -25,9 +25,9 @@ implemented and verified in the working tree; M3–M5 are not started.
 - zlib-ng 2.3.3 supplies raw DEFLATE, inflate and hardware CRC-32; miniz keeps
   the ZIP container. `ce::LimitError` and iterative `TreeLimits` validation
   (depth 512, 500k nodes) close the deep-nesting stack-overflow path.
-- Markdown: headings, lists, tables (HTML fallback), definition lists,
-  same- and cross-document footnotes, figures, MathML, inline SVG, ruby and
-  sub/sup raw HTML.
+- Markdown: headings, lists, tables (semantic transcript/key-value/data/matrix
+  rendering), definition lists, same- and cross-document footnotes, figures,
+  MathML, inline SVG, ruby and sub/sup raw HTML.
 - GFM escaping covers `~`, `=`, ordered-list markers and backtick code spans.
 - CSS subset includes document-order stylesheets, media queries, `@supports`,
   local `@import`, CSS-wide keywords, custom properties/`var()`, `display`,
@@ -59,6 +59,11 @@ implemented and verified in the working tree; M3–M5 are not started.
   the rule index across documents with the same stylesheet sequence, classifies
   known properties for dispatch without dropping any declaration, and uses DOM
   views in hot string paths. Output is byte-identical to the pre-M10 build.
+- M17 reader-first tables: a DOM-free classifier/grid in
+  `src/output/table.cpp`; transcripts and headerless key/value tables become
+  lists, data tables become pipe tables with combined headers, matrices become
+  long-format tables, and only block-content cells keep HTML. Release/dev
+  `ctest` 206/206, `tools/check-all.sh` passes.
 - GCC is required (gcc/g++): CMake selects gcc/g++ by default, the release
   preset uses O3+LTO and `-fno-plt`, and `tools/pgo.sh` is GCC-only.
 - M10 benchmarks: Team Teaching ~60 ms (was ~98 ms), MEE Level 1 ~133 ms (was
